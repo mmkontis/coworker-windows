@@ -7,7 +7,11 @@ namespace Coworker;
 
 public partial class App : Application
 {
-    private const string PipeName = "CoworkerWindowsDeepLink";
+    // A private COWORKER_DATA_DIR (dev/test) gets its own mutex and pipe so it can run beside the installed app.
+    private static readonly string InstanceSuffix = Environment.GetEnvironmentVariable("COWORKER_DATA_DIR") is { Length: > 0 } dir
+        ? "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(dir.ToLowerInvariant())))[..12]
+        : "";
+    private static readonly string PipeName = "CoworkerWindowsDeepLink" + InstanceSuffix;
     private const string ActivateMessage = "activate";
 
     public static Window? MainWindow { get; private set; }
@@ -32,7 +36,7 @@ public partial class App : Application
 
         var link = Environment.GetCommandLineArgs().FirstOrDefault(IsDeepLink);
 
-        _mutex = new System.Threading.Mutex(true, "CoworkerWindowsApp", out bool isNew);
+        _mutex = new System.Threading.Mutex(true, "CoworkerWindowsApp" + InstanceSuffix, out bool isNew);
         if (!isNew)
         {
             // Hand over to the running instance: it handles the link, or just comes to the front.
