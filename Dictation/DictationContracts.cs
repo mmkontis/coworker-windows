@@ -19,10 +19,11 @@ public enum DictationState
 }
 
 /// Something that consumes a transcript before it is pasted (a voice command that ran, for example).
-/// Handlers are asked in registration order; the first to return true consumes the text and nothing is pasted.
+/// Handlers are asked in registration order, one at a time, on the UI thread; the first to return true
+/// consumes the text and nothing is pasted. A handler may take a moment to decide (the bar keeps spinning).
 public interface IDictationResultHandler
 {
-    bool TryHandle(string text);
+    Task<bool> TryHandleAsync(string transcript);
 }
 
 /// Where the words went.

@@ -264,7 +264,8 @@ public sealed class DictationController
 
         foreach (var handler in _handlers)
         {
-            if (!handler.TryHandle(text)) continue;
+            var consumed = await handler.TryHandleAsync(text);
+            if (!consumed && !job.Canceled) continue;   // cancelled while the handler decided: nothing is pasted either
             FinishJob(job);
             return;
         }
