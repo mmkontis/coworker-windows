@@ -61,7 +61,10 @@ public sealed class UpdateWindow : Window
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
 
+    private const int DwmUseImmersiveDarkMode = 20;   // DWMWA_USE_IMMERSIVE_DARK_MODE
+
     private TaskCompletionSource<int>? _pending;
+    private Button? _defaultButton;
     private int _defaultIndex = -1;
     private bool _closable = true;
 
@@ -132,6 +135,10 @@ public sealed class UpdateWindow : Window
 
         Content = _root;
 
+        // The system title bar does not follow the app theme by itself; without this it stays light on a dark window.
+        _root.Loaded += (_, _) => ApplyCaptionTheme();
+        _root.ActualThemeChanged += (_, _) => ApplyCaptionTheme();
+
         _appWindow.Closing += (_, e) =>
         {
             if (!_closable) e.Cancel = true;
@@ -173,6 +180,14 @@ public sealed class UpdateWindow : Window
     {
         Activate();
         NativeMethods.SetForegroundWindow(_hwnd);
+        // Return/Space act on the default choice (Sparkle focuses "Install Update"), not the first button.
+        _root.DispatcherQueue.TryEnqueue(() => _defaultButton?.Focus(FocusState.Programmatic));
+    }
+
+    private void ApplyCaptionTheme()
+    {
+        var dark = _root.ActualTheme == ElementTheme.Dark ? 1 : 0;
+        NativeMethods.DwmSetWindowAttribute(_hwnd, DwmUseImmersiveDarkMode, ref dark, sizeof(int));
     }
 
     public void Keep(bool onTop)
@@ -216,6 +231,7 @@ public sealed class UpdateWindow : Window
         _leading.Children.Clear();
         _trailing.Children.Clear();
         _defaultIndex = -1;
+        _defaultButton = null;
 
         for (var i = 0; i < buttons.Count; i++)
         {
@@ -226,6 +242,7 @@ public sealed class UpdateWindow : Window
             {
                 button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
                 _defaultIndex = index;
+                _defaultButton = button;
             }
             button.Click += (_, _) => Resolve(index);
             (spec.IsLeading ? _leading : _trailing).Children.Add(button);
