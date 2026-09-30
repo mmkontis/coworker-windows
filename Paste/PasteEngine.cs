@@ -89,7 +89,13 @@ public sealed class PasteEngine : IDictationPaster
             target = _tracker.Current();
         }
 
-        if (target == null) return PasteIntoForeground();
+        if (target == null)
+        {
+            // Keys for an app with no readable fields still go to it, but never into a password field.
+            return _tracker.IsPasswordFocused()
+                ? ClipboardOnly(ForegroundApp.Current()?.DisplayName, "clipboard_only_secure")
+                : PasteIntoForeground();
+        }
 
         var app = target.App;
         if (!IsElevatedSelf && ProcessNative.IsElevated(app.ProcessId)) return new PasteResult(PasteOutcome.ElevatedTarget, app.DisplayName, "clipboard_only_elevated");

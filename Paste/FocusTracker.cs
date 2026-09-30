@@ -83,6 +83,19 @@ internal sealed class FocusTracker
         }
     }
 
+    /// The field with focus right now is a password field, in any app. Worker thread only.
+    public bool IsPasswordFocused()
+    {
+        try
+        {
+            return _worker.Automation.FocusedElement() is { } element && UiaField.IsPassword(element);
+        }
+        catch (Exception ex) when (IsUiaFailure(ex))
+        {
+            return false;
+        }
+    }
+
     private void Remember(AutomationElement element)
     {
         if (!AppSettings.Instance.DictationPasteToLastInput) return;
