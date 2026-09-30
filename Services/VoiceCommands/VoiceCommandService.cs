@@ -5,10 +5,9 @@ using Coworker.Views;
 
 namespace Coworker.Services.VoiceCommands;
 
-/// <param name="Mode">Only dictation (<see cref="RecordingMode.Transcription"/>) can trigger a command.</param>
 /// <param name="ForegroundWindow">The window the user was dictating into: the feedback windows go on its
 /// monitor and it gets the focus back after the inline input.</param>
-public sealed record VoiceCommandContext(RecordingMode Mode, IntPtr ForegroundWindow);
+public sealed record VoiceCommandContext(IntPtr ForegroundWindow);
 
 /// <summary>
 /// Custom voice commands ("Shortcuts"): the cached list of enabled commands, the matcher that
@@ -114,7 +113,7 @@ public sealed class VoiceCommandService
     /// and result toast appear on their own. Call on the UI thread.
     public async Task<bool> TryHandleAsync(string transcript, VoiceCommandContext context)
     {
-        if (context.Mode != RecordingMode.Transcription || !SessionService.Shared.IsAuthenticated)
+        if (!SessionService.Shared.IsAuthenticated)
             return false;
 
         // A dictation right after launch has no list yet: give the first fetch a moment instead of pasting a command.

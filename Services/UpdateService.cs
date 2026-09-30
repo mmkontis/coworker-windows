@@ -1,3 +1,4 @@
+using Coworker.Dictation;
 using System.Globalization;
 using Coworker.Helpers;
 using Coworker.Services.Updates;
@@ -73,8 +74,8 @@ public sealed class UpdateService
         // The recording state is UI-thread only; keep a copy the updater can read from any thread.
         UiThread.Post(() =>
         {
-            _dictating = RecordingController.Shared.State != RecordingState.Idle;
-            RecordingController.Shared.StateChanged += state => _dictating = state != RecordingState.Idle;
+            _dictating = DictationController.Shared.State != DictationState.Idle;
+            DictationController.Shared.StateChanged += state => _dictating = state != DictationState.Idle;
         });
 
         if (!IsConfigured)

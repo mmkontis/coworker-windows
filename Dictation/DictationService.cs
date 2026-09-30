@@ -2,6 +2,7 @@ using Coworker.Bar;
 using Coworker.Models;
 using Coworker.Paste;
 using Coworker.Services;
+using Coworker.Services.VoiceCommands;
 using Coworker.Transcription;
 
 namespace Coworker.Dictation;
@@ -36,6 +37,8 @@ public sealed class DictationService
 
         var controller = DictationController.Shared;
         DictionaryCache.Start();
+        DictionaryCache.ExtraWordProviders.Add(VoiceCommandService.Shared.TriggerPhrasesForPriming);
+        controller.AddResultHandler(new VoiceCommandResultHandler());
         FocusTracker.Shared.Start();
         PasteEngine.Shared.ManualPasteConfirmed += AutoSendSuggestionController.Shared.RecordPaste;
 
@@ -61,6 +64,7 @@ public sealed class DictationService
         controller.StateChanged += state =>
         {
             hotkeys.CancelArmed = controller.IsCancelable;
+            if (state == DictationState.Starting) VoiceCommandService.Shared.RefreshIfNeeded();
             bar.SetMode(state switch
             {
                 DictationState.Starting or DictationState.Recording => BarMode.Recording,
