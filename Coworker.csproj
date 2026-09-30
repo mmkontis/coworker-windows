@@ -56,6 +56,8 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.*" />
     <PackageReference Include="System.Text.Json" Version="9.*" />
     <PackageReference Include="NAudio" Version="2.*" />
+    <PackageReference Include="SkiaSharp" Version="3.119.0" />
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageReference Include="LiveChartsCore.SkiaSharpView.WinUI" Version="2.0.0-rc6.1" />
     <!-- Auto-update: Sparkle-format appcast + Ed25519 verification (no UI package: the update UI is Views\UpdateWindow). -->
     <PackageReference Include="NetSparkleUpdater.SparkleUpdater" Version="3.1.0" />

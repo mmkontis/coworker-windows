@@ -1,6 +1,6 @@
 namespace Coworker.Models;
 
-// Dictation: language, model, translation, shortcuts, floating bar, audio.
+// Dictation: language, model, translation, shortcuts, floating bar, audio, paste.
 public partial class AppSettings
 {
     public const string DefaultDictationShortcut = "Ctrl+Shift";
@@ -11,19 +11,23 @@ public partial class AppSettings
     public string SelectedLanguage { get; set; } = "auto";
     public bool TranslationEnabled { get; set; }
     public string SelectedTranslationLanguage { get; set; } = "en";
+    public string CustomPrompt { get; set; } = "";
     public bool PrivacyModeEnabled { get; set; } = true;
     public bool DictationSoundsEnabled { get; set; } = true;
+
+    /// Mac dictationPasteToLastInput: paste into the last focused text field instead of the active app.
     public bool DictationPasteToLastInput { get; set; } = true;
 
-    // Modifier-only hold-to-dictate. Handled by the low-level keyboard hook in
-    // GlobalHotkeyService (RegisterHotKey can't express a modifier-only combo).
-    // TODO(hotkey slice): Mac default is Fn; Ctrl+Shift kept here to preserve current behaviour.
+    /// Mac stackOverlappingRecordings: a new take may start while the previous one is still transcribing.
+    public bool StackOverlappingRecordings { get; set; } = true;
+
+    // Hold-to-dictate. "Ctrl+Shift" is a modifier-only hold, "Ctrl+Shift+D" a key chord. Both are
+    // detected by the low-level keyboard hook in GlobalHotkeyService.
     public string DictationShortcut { get; set; } = DefaultDictationShortcut;
 
-    public string BarPosition { get; set; } = "Bottom";
-
-    public bool NetworkMicEnabled { get; set; } = true;
-    public int NetworkMicPort { get; set; } = 9876;
+    /// Where the user last dragged the floating bar (physical pixels, top-left of its window). Null = default spot.
+    public int? FloatingBarX { get; set; }
+    public int? FloatingBarY { get; set; }
 
     public string AudioQualityPreset { get; set; } = "compact_16k";
     public bool UserOverrodeAudioQualityPreset { get; set; }

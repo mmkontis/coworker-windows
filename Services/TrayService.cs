@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 namespace Coworker.Services;
 
 /// The notification-area icon and its menu. Click shows the main window plus a quick-settings menu
-/// (language, model, bar position, quit).
+/// (language, model, quit).
 public sealed class TrayService : IDisposable
 {
     public static TrayService Shared { get; } = new();
@@ -168,19 +168,6 @@ public sealed class TrayService : IDisposable
             modelMenu.Items.Add(item);
         }
         flyout.Items.Add(modelMenu);
-
-        var positionMenu = new MenuFlyoutSubItem { Text = "Bar Position", Icon = new FontIcon { Glyph = "" } };
-        foreach (var position in new[] { "Bottom", "Top", "Left", "Right" })
-        {
-            var item = new ToggleMenuFlyoutItem { Text = position, Tag = position, IsChecked = settings.BarPosition == position };
-            item.Click += (s, _) =>
-            {
-                settings.BarPosition = (string)((ToggleMenuFlyoutItem)s!).Tag;
-                settings.Save();
-            };
-            positionMenu.Items.Add(item);
-        }
-        flyout.Items.Add(positionMenu);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreateQuitItem());
