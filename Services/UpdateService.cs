@@ -95,6 +95,17 @@ public sealed class UpdateService
     public Task CheckForUpdatesAsync(bool userInitiated) =>
         userInitiated ? OnUiThreadAsync(RunUserFlowAsync) : RunBackgroundCheckAsync();
 
+    /// Foundation-era entry point, kept so callers written against the placeholder still compile
+    /// (Settings > App Actions > Check for Updates). It runs the same window as
+    /// <c>CheckForUpdatesAsync(true)</c>, which reports every outcome itself ("You're up to date!" included),
+    /// so it always returns true = "handled, show nothing more". New code should call
+    /// <c>CheckForUpdatesAsync(userInitiated: true)</c>.
+    public async Task<bool> CheckForUpdateAsync()
+    {
+        await CheckForUpdatesAsync(userInitiated: true);
+        return true;
+    }
+
     // ------------------------------------------------------------------------------------------------
     // Background: critical-update alert + hourly quiet checks
     // ------------------------------------------------------------------------------------------------

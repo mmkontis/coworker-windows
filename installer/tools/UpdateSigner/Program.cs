@@ -80,7 +80,7 @@ try
             Console.WriteLine($"Private key: {privatePath}   (keep secret, back it up; losing it strands every installed copy)");
             Console.WriteLine($"Public key : {publicPath}");
             Console.WriteLine();
-            Console.WriteLine("Embed this public key in Services/UpdateService.cs (UpdateKeys.Ed25519PublicKey), or set COWORKER_UPDATE_PUBLIC_KEY in dev builds:");
+            Console.WriteLine("Put this public key in Coworker.csproj as <UpdatePublicKey> (or pass -p:UpdatePublicKey=... to dotnet publish); Debug builds also read COWORKER_UPDATE_PUBLIC_KEY:");
             Console.WriteLine(publicKey);
             return 0;
         }
