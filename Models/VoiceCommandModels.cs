@@ -91,9 +91,6 @@ public sealed class VoiceCommand
     [JsonIgnore]
     public bool UsesContext => AllActions.Any(a => a.ActionConfig.Values.Any(v => VoiceCommandAction.ConfigText(v).Contains(ContextPlaceholder)));
 
-    [JsonIgnore]
-    public bool IsMultiAction => AllActions.Count > 1;
-
     /// The steps in order: the decoded _actions when present, otherwise one step built from the top level.
     [JsonIgnore]
     public IReadOnlyList<VoiceCommandAction> AllActions

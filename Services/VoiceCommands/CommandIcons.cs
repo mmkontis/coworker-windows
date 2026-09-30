@@ -7,8 +7,7 @@ namespace Coworker.Services.VoiceCommands;
 /// bolt (the server's default, bolt.fill) and system blue, like the Mac's Color(hex:) fallback.
 public static class CommandIcons
 {
-    public const string DefaultGlyph = "";
-    public const string DefaultColor = "#007AFF";
+    private const string DefaultGlyph = "";
 
     private static readonly Color SystemBlue = Color.FromArgb(0xFF, 0x00, 0x7A, 0xFF);
 

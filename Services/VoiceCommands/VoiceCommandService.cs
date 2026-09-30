@@ -21,6 +21,7 @@ public sealed class VoiceCommandService
     public static VoiceCommandService Shared { get; } = new();
 
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan FirstFetchWait = TimeSpan.FromSeconds(2);
     private const int ToastPreviewLength = 80;
     private const double ToastSeconds = 4;
 
@@ -42,11 +43,13 @@ public sealed class VoiceCommandService
     public IReadOnlyList<ActionCatalogEntry> ActionsCatalog { get; private set; } = LocalActions();
 
     /// Fetches the commands unless the cache is fresh and non-empty (so a user with no enabled command
-    /// is asked again every time). Call when a recording starts, like the Mac does. Fire and forget.
-    public void RefreshIfNeeded()
+    /// is asked again every time). Call at launch and when a recording starts, like the Mac does. Fire and forget.
+    public void RefreshIfNeeded() => _ = StartRefreshIfNeeded();
+
+    private Task? StartRefreshIfNeeded()
     {
-        if (_lastFetch is { } last && DateTime.UtcNow - last < CacheLifetime && _commands.Count > 0) return;
-        _ = FetchAsync();
+        if (_lastFetch is { } last && DateTime.UtcNow - last < CacheLifetime && _commands.Count > 0) return null;
+        return FetchAsync();
     }
 
     /// Loads every command of the user (disabled ones too, for the Shortcuts page) and refreshes the
@@ -109,13 +112,17 @@ public sealed class VoiceCommandService
     /// Runs the dictation as a command when it matches one. Returns true when a command took it, in
     /// which case the text must not be pasted. The command itself runs in the background; its badge
     /// and result toast appear on their own. Call on the UI thread.
-    public Task<bool> TryHandleAsync(string transcript, VoiceCommandContext context)
+    public async Task<bool> TryHandleAsync(string transcript, VoiceCommandContext context)
     {
         if (context.Mode != RecordingMode.Transcription || !SessionService.Shared.IsAuthenticated)
-            return Task.FromResult(false);
+            return false;
+
+        // A dictation right after launch has no list yet: give the first fetch a moment instead of pasting a command.
+        var refresh = StartRefreshIfNeeded();
+        if (_lastFetch == null && refresh != null) await Task.WhenAny(refresh, Task.Delay(FirstFetchWait));
 
         var match = VoiceCommandMatcher.Match(_commands, transcript);
-        if (match == null) return Task.FromResult(false);
+        if (match == null) return false;
 
         var command = match.Command;
         if (command.ActionType == "open_web_page" && match.Arguments.Length == 0 && command.UsesContext)
@@ -124,11 +131,11 @@ public sealed class VoiceCommandService
             var input = new CommandInputWindow(command, context.ForegroundWindow);
             input.Submitted += text => _ = RunAsync(command, transcript, text, context);
             input.ShowAndFocus();
-            return Task.FromResult(true);
+            return true;
         }
 
         _ = RunAsync(command, transcript, match.Arguments, context);
-        return Task.FromResult(true);
+        return true;
     }
 
     private async Task RunAsync(VoiceCommand command, string transcript, string arguments, VoiceCommandContext context)

@@ -33,7 +33,6 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         UiThread.Initialize();
-        if (Environment.GetEnvironmentVariable("VOICE_RENDER") is { Length: > 0 } renderDir) { ZzVoiceRender.Run(renderDir); return; }
 
         var link = Environment.GetCommandLineArgs().FirstOrDefault(IsDeepLink);
 
