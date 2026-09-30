@@ -24,3 +24,7 @@ Desktop.ini
 .env
 .env.local
 .env.*.local
+
+# Release pipeline output (installer\create_installer.ps1): installers are never committed
+installer/build/
+installer/release/

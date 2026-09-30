@@ -30,7 +30,14 @@ public static class ApiConstants
     public static string CoworkerBillingUrl => $"{WebBaseUrl}/coworker/billing";
     public static string CoworkerLearnMoreUrl => $"{WebBaseUrl}/coworker";
 
+    /// Marketing version (Mac CFBundleShortVersionString), single-sourced from Coworker.csproj (AppVersion).
     public static string AppVersion { get; } = ReadAppVersion();
+
+    /// Build number (Mac CFBundleVersion, appcast sparkle:version): 4th part of the file version, from AppBuild.
+    public static string AppBuild { get; } = ReadAppBuild();
+
+    /// "1.2.0 (7)", the About string on the Mac ("{short} ({build})").
+    public static string AppVersionDisplay => $"{AppVersion} ({AppBuild})";
 
     private static string ResolveBaseUrl(string envVar, string fallback)
     {
@@ -51,6 +58,13 @@ public static class ApiConstants
         if (string.IsNullOrEmpty(info)) return "1.0.0";
         var plus = info.IndexOf('+');
         return plus < 0 ? info : info[..plus];
+    }
+
+    private static string ReadAppBuild()
+    {
+        var file = typeof(ApiConstants).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+        var parts = file?.Split('.');
+        return parts is { Length: >= 4 } && int.TryParse(parts[3], out var build) ? build.ToString() : "1";
     }
 }
 
