@@ -76,8 +76,14 @@ coworker-windows/
 - Clipboard history monitoring
 - Google sign-in authentication
 
-## Publish
+## Publish, installer and updates
 
 ```powershell
-dotnet publish -c Release -p:Platform=x64 --self-contained true
+# Self-contained publish (Properties\PublishProfiles\win-x64.pubxml) -> bin\Release\net9.0-windows10.0.22621.0\win-x64\publish\
+dotnet publish -c Release -p:Platform=x64
+
+# Signed installer + auto-update feed entry (Inno Setup, Ed25519, Authenticode); see installer\README.md
+.\installer\create_installer.ps1 -UpdateAppcast
 ```
+
+The version lives in `Coworker.csproj` (`AppVersion`, `AppBuild`) and is read at runtime by `ApiConstants.AppVersion` / `AppBuild`. Installed copies update themselves from `https://humanlike.co/coworker/appcast-windows.xml` (`Services/UpdateService.cs`). The release procedure, signing options and tests are in [installer/README.md](installer/README.md).
