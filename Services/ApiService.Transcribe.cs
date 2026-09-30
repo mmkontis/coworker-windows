@@ -2,62 +2,64 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Coworker.Helpers;
-using Coworker.Models;
+using Coworker.Transcription;
 
 namespace Coworker.Services;
 
 public partial class ApiService
 {
     private static readonly TimeSpan TranscribeTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan TelemetryTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan RuntimeConfigTimeout = TimeSpan.FromSeconds(8);
 
-    /// POST /coworker/transcribe (multipart). Throws <see cref="ApiException"/>: RateLimited on the
-    /// daily quota (429, carries usage/limit/upgrade URL), Unauthorized when the session is gone.
-    public async Task<string> TranscribeAudio(byte[] wavData, string language = "auto",
-        string model = AppSettings.DefaultTranscriptionModel)
+    /// POST /coworker/transcribe (multipart). Throws <see cref="ApiException"/>: RateLimited on the daily
+    /// quota (429, carries usage/limit/upgrade URL), Unauthorized when the session is gone, Http with the
+    /// server's own message when the answer holds an error instead of text.
+    public async Task<TranscribeResult> TranscribeAsync(TranscriptionJob job, CancellationToken ct)
     {
-        var requestId = Guid.NewGuid().ToString();
-        var deviceId = GetDeviceId();
+        var context = job.Context;
         var options = new ApiRequestOptions
         {
             Timeout = TranscribeTimeout,
-            Headers = new Dictionary<string, string> { ["x-coworker-request-id"] = requestId },
+            Headers = new Dictionary<string, string> { ["X-Coworker-Request-Id"] = context.RequestId },
         };
 
-        DebugLog.Write($"transcribe POST wav={wavData.Length}B model={model} lang={language}");
+        DebugLog.Write($"transcribe POST wav={job.Audio.Wav.Length}B model={context.Model} lang={context.HttpLanguage} retry={job.RetryCount}");
         try
         {
-            var json = await _api.SendAsync(HttpMethod.Post, "/coworker/transcribe",
-                () => BuildTranscribeForm(wavData, deviceId, language, model, requestId), options)
+            var json = await _api.SendAsync(HttpMethod.Post, "/coworker/transcribe", () => BuildTranscribeForm(job), options, ct)
                 .ConfigureAwait(false);
             DebugLog.Write($"transcribe OK bodyLen={json.Length}");   // never log the body: it is the dictated text
 
-            var result = JsonSerializer.Deserialize<TranscribeResponse>(json, JsonOpts);
-            return result?.Text ?? result?.Result ?? "";
+            var response = JsonSerializer.Deserialize<TranscribeResponse>(json, JsonOpts);
+            if (response?.Text != null) return new TranscribeResult(response.Text, response.IsPremium);
+
+            var message = response?.Detail ?? response?.Error?.Message;
+            throw message != null
+                ? new ApiException(ApiErrorKind.Http, message)
+                : new ApiException(ApiErrorKind.InvalidResponse, "Failed to parse response");
         }
         catch (JsonException ex)
         {
             throw ApiException.InvalidResponse(ex);
         }
-        catch (ApiException ex)
-        {
-            DebugLog.Write($"transcribe failed: {ex.Kind} {ex.StatusCode}");
-            throw;
-        }
     }
 
-    private static MultipartFormDataContent BuildTranscribeForm(byte[] wavData, string deviceId, string language, string model, string requestId)
-    {
-        var form = new MultipartFormDataContent();
+    /// POST /coworker/telemetry: a client event for the server's latency dashboards.
+    public async Task SendTelemetryAsync(object payload) =>
+        await _api.SendAsync(HttpMethod.Post, "/coworker/telemetry", ApiClient.JsonBody(payload),
+            new ApiRequestOptions { Timeout = TelemetryTimeout }).ConfigureAwait(false);
 
-        // Names are quoted explicitly: some hosts reject the unquoted form .NET emits by default.
-        var audio = new ByteArrayContent(wavData);
-        audio.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
-        audio.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
-        {
-            Name = "\"audio_file\"",
-            FileName = "\"audio.wav\"",
-        };
-        form.Add(audio);
+    /// GET /coworker/runtime-config (no auth): the defaults the admin dashboard pushes.
+    public Task<RuntimeConfig> GetRuntimeConfig(CancellationToken ct = default) =>
+        _api.GetAsync<RuntimeConfig>("/coworker/runtime-config",
+            new ApiRequestOptions { Authenticated = false, Timeout = RuntimeConfigTimeout }, ct);
+
+    // Field order follows the Mac's multipart body (CoworkerApp.performTranscription).
+    private static MultipartFormDataContent BuildTranscribeForm(TranscriptionJob job)
+    {
+        var context = job.Context;
+        var form = new MultipartFormDataContent();
 
         void AddField(string name, string value)
         {
@@ -65,14 +67,45 @@ public partial class ApiService
             field.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data") { Name = $"\"{name}\"" };
             form.Add(field);
         }
-        AddField("device_id", deviceId);
-        AddField("language", language);
-        AddField("model", model);
-        AddField("request_id", requestId);
+
+        AddField("device_id", context.DeviceId);
+        AddField("request_id", context.RequestId);
+        AddField("model", context.Model);
+        AddField("language", context.HttpLanguage);
+        AddField("active_app", context.ActiveApp);
+        if (context.Prompt.Length > 0) AddField("prompt", context.Prompt);
+        if (context.DictionaryJson is { } dictionary) AddField("dictionary", dictionary);
+        if (job.RetryCount > 0)
+        {
+            AddField("attempt_number", (job.RetryCount + 1).ToString());
+            AddField("is_retry", "true");
+            if (!string.IsNullOrEmpty(job.RetryTrigger)) AddField("retry_trigger", job.RetryTrigger);
+        }
+
+        // Names are quoted explicitly: some hosts reject the unquoted form .NET emits by default.
+        var audio = new ByteArrayContent(job.Audio.Wav);
+        audio.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        audio.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
+        {
+            Name = "\"audio_file\"",
+            FileName = "\"audio.wav\"",
+        };
+        form.Add(audio);
         return form;
     }
 
-    private record TranscribeResponse(
+    public sealed record TranscribeResult(string Text, bool? IsPremium);
+
+    public sealed record RuntimeConfig(
+        [property: JsonPropertyName("audio_quality_preset")] string? AudioQualityPreset,
+        [property: JsonPropertyName("default_transcription_model")] string? DefaultTranscriptionModel,
+        [property: JsonPropertyName("version")] int Version);
+
+    private sealed record TranscribeResponse(
         [property: JsonPropertyName("text")] string? Text,
-        [property: JsonPropertyName("result")] string? Result);
+        [property: JsonPropertyName("is_premium")] bool? IsPremium,
+        [property: JsonPropertyName("detail")] string? Detail,
+        [property: JsonPropertyName("error")] TranscribeError? Error);
+
+    private sealed record TranscribeError([property: JsonPropertyName("message")] string? Message);
 }

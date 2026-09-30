@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
+using Coworker.Dictation;
 using Coworker.Helpers;
 using Coworker.Services;
 
@@ -65,8 +66,7 @@ public partial class App : Application
 
         SessionService.Shared.Stop();
         RealtimeService.Shared.Disconnect();
-        RecordingController.Shared.Cancel();
-        GlobalHotkeyService.Instance?.Dispose();
+        DictationService.Shared.Shutdown();
         TrayService.Shared.Dispose();
         SettingsStore.Flush();
     }

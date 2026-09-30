@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
+using Coworker.Dictation;
 using Coworker.Helpers;
 using Coworker.Models;
 using Coworker.Services;
@@ -16,7 +17,6 @@ namespace Coworker;
 public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<AppTab, Button> _navButtons = new();
-    private GlobalHotkeyService? _hotkeys;
 
     public MainWindow()
     {
@@ -55,55 +55,12 @@ public sealed partial class MainWindow : Window
 
     private void SetupGlobalHotkeys()
     {
-        _hotkeys = new GlobalHotkeyService(WindowService.Shared.Hwnd, DispatcherQueue);
-        WindowService.Shared.AddMessageHook(NativeMethods.WM_HOTKEY, (IntPtr wParam, IntPtr lParam, out IntPtr result) =>
-        {
-            _hotkeys.HandleHotkeyMessage((int)wParam);
-            result = IntPtr.Zero;
-            return true;
-        });
-
-        var recording = RecordingController.Shared;
-        recording.Attach(_hotkeys);
-        recording.MicrophoneError += ShowMicrophoneError;
-        recording.Transcribed += OnTranscribed;
-
-        _hotkeys.ClipboardHotkeyPressed += () =>
+        DictationService.Shared.Start();
+        DictationService.Shared.Hotkeys.ClipboardHotkeyPressed += () =>
         {
             WindowService.Shared.Show();
             NavigationService.Shared.Navigate(AppTab.History);
         };
-    }
-
-    private async void OnTranscribed(RecordingMode mode, string text)
-    {
-        if (mode != RecordingMode.Chat) return;
-
-        await Task.Delay(500);
-        WindowService.Shared.Show();
-        NavigationService.Shared.Navigate(AppTab.Chat);
-    }
-
-    private async void ShowMicrophoneError(string message)
-    {
-        var dialog = new ContentDialog
-        {
-            Title = "Microphone Not Found",
-            Content = new TextBlock
-            {
-                Text = message,
-                TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 400,
-            },
-            CloseButtonText = "OK",
-            XamlRoot = Content.XamlRoot,
-        };
-
-        try { await dialog.ShowAsync(); }
-        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
-        {
-            // Another dialog is already open.
-        }
     }
 
     // MARK: - Sidebar
@@ -311,7 +268,7 @@ public sealed partial class MainWindow : Window
     private void UpdateShortcutsLabel()
     {
         var settings = AppSettings.Instance;
-        ShortcutsLabel.Text = $"Dictation {settings.DictationShortcut} · Chat {settings.ChatShortcut}";
+        ShortcutsLabel.Text = $"Dictation {settings.DictationShortcut}";
     }
 
     private void OnShortcutsCardClick(object sender, RoutedEventArgs e) =>

@@ -1,0 +1,77 @@
+using Coworker.Services;
+
+namespace Coworker.Dictation;
+
+public enum DictationState
+{
+    Idle,
+
+    /// The shortcut went down and the microphone is being opened; the bar already shows recording.
+    Starting,
+
+    Recording,
+
+    /// At least one take is being transcribed.
+    Transcribing,
+
+    /// Words are being put into the target field.
+    Pasting,
+}
+
+/// Something that consumes a transcript before it is pasted (a voice command that ran, for example).
+/// Handlers are asked in registration order; the first to return true consumes the text and nothing is pasted.
+public interface IDictationResultHandler
+{
+    bool TryHandle(string text);
+}
+
+/// Where the words went.
+public enum PasteOutcome
+{
+    /// The text is in the field (possibly followed by Return).
+    Inserted,
+
+    /// Not pasted (no usable field, a password field, a take being recorded): the text is on the clipboard.
+    ClipboardOnly,
+
+    /// The target app runs as administrator, so Windows would not let this app send it keys; the text is on the clipboard.
+    ElevatedTarget,
+
+    /// The field provably did not change even after a second attempt; the text is on the clipboard.
+    Unconfirmed,
+}
+
+/// The result of one paste; <see cref="Method"/> and <see cref="AutoSubmitted"/> feed telemetry.
+public sealed record PasteResult(PasteOutcome Outcome, string? TargetApp, string Method, bool AutoSubmitted = false);
+
+/// Where a paste will go, decided while the text was waiting (opaque to the controller).
+public interface IPasteDestination { }
+
+/// Puts finished text into the field the user was dictating into (Mac: DictationPasteController).
+public interface IDictationPaster
+{
+    /// The field the words would go to right now. Taken when a result has to wait behind a take being recorded.
+    IPasteDestination? CaptureDestination();
+
+    /// Pastes one at a time, in call order. Never sends keys while a take is being recorded.
+    Task<PasteResult> PasteAsync(string text, IPasteDestination? destination);
+}
+
+/// What the controller shows and plays; kept apart so the controller has no UI in it.
+public interface IDictationOutput
+{
+    void Toast(ToastKind kind, string message, double seconds);
+
+    /// Nobody is signed in; the user has to connect the app to their account.
+    void SignInRequired(string message, string url);
+
+    /// The daily limit is used up.
+    void QuotaExceeded(string message, int? currentUsage, int? limit, string url);
+
+    /// Windows blocks the microphone for this app.
+    void MicrophoneAccessNeeded();
+
+    void PlayStartSound();
+
+    void PlayStopSound();
+}
