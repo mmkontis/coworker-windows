@@ -5,6 +5,10 @@ using SkiaSharp;
 
 namespace Coworker.Bar;
 
+/// The bar's window in physical pixels, and the display scale it is laid out for. The pill sits in the
+/// middle of it (see <see cref="BarRenderer"/>).
+public sealed record BarPlacement(int X, int Y, int Width, int Height, double Scale);
+
 /// <summary>
 /// The persistent floating recording bar (Mac: RecordingWindow). A layered window with per-pixel alpha,
 /// drawn with Skia: it is transparent around the pill, so its shadow is real and mouse clicks on
@@ -51,6 +55,7 @@ internal sealed class FloatingBar : IDisposable
     private SKSurface? _surface;
     private IntPtr _openHand, _closedHand;
     private bool _framesRunning;
+    private volatile BarPlacement? _placement;
 
     public FloatingBar(Func<float> level)
     {
@@ -64,6 +69,10 @@ internal sealed class FloatingBar : IDisposable
 
     /// The user dragged the bar: its new top-left corner in physical pixels (UI thread).
     public event Action<int, int>? Moved;
+
+    /// Where the bar's window is right now; any thread. Feedback that replaces the pill (Mac: the
+    /// command badge lives in this same window) is centred on it.
+    public BarPlacement? Placement => _placement;
 
     public void SetMode(BarMode mode) => Post(CmdMode, (IntPtr)(int)mode);
 
@@ -320,6 +329,7 @@ internal sealed class FloatingBar : IDisposable
         (_x, _y) = (x, y);
         _hasPosition = true;
         if (width != _width || height != _height || Math.Abs(scale - _scale) > 0.001) ResizeSurface(width, height, scale);
+        _placement = new BarPlacement(_x, _y, _width, _height, _scale);
 
         NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, x, y, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
         Render();
@@ -367,6 +377,7 @@ internal sealed class FloatingBar : IDisposable
         NativeMethods.GetCursorPos(out var cursor);
         _x = cursor.X - _grab.X;
         _y = cursor.Y - _grab.Y;
+        _placement = new BarPlacement(_x, _y, _width, _height, _scale);
         NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, _x, _y, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
         Render();
     }

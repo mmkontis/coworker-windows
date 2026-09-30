@@ -25,6 +25,10 @@ public sealed class DictationService
     /// Available after <see cref="Start"/>.
     public GlobalHotkeyService Hotkeys { get; private set; } = null!;
 
+    /// The floating bar's window right now, or null before <see cref="Start"/>. Anything that takes the
+    /// pill's place for a moment, like a voice command's badge, is centred on it.
+    public BarPlacement? BarLocation => _bar?.Placement;
+
     public void Start()
     {
         if (_started) return;
