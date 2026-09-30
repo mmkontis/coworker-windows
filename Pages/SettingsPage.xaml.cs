@@ -4,6 +4,7 @@ using Coworker.Helpers;
 using Coworker.Models;
 using Coworker.Services;
 using Coworker.Settings;
+using MicrophonePermission = Coworker.Settings.MicrophonePermission;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;

@@ -1,37 +1,36 @@
 using System.Runtime.InteropServices;
 using Coworker.Helpers;
 using Coworker.Models;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
+using Coworker.Views;
+using Windows.Graphics;
 
 namespace Coworker.Services;
 
-/// The notification-area icon and its menu. Click shows the main window plus a quick-settings menu
-/// (language, model, quit).
+/// <summary>
+/// The notification-area icon (Mac: the status item). Left click opens the quick-settings panel,
+/// right click the menu; both work while the main window is hidden. The icon comes back after Explorer
+/// restarts.
+/// </summary>
 public sealed class TrayService : IDisposable
 {
     public static TrayService Shared { get; } = new();
 
     private const uint WM_APP_TRAYICON = 0x8001;
-    private const uint WM_LBUTTONUP = 0x0202;
-    private const uint WM_RBUTTONUP = 0x0205;
+    private const uint WM_CONTEXTMENU = 0x007B;
+    private const uint NIN_SELECT = 0x0400;
+    private const uint NIN_KEYSELECT = 0x0401;
 
     private const uint NIF_MESSAGE = 0x01;
     private const uint NIF_ICON = 0x02;
     private const uint NIF_TIP = 0x04;
     private const uint NIM_ADD = 0x00;
     private const uint NIM_DELETE = 0x02;
+    private const uint NIM_SETVERSION = 0x04;
+    private const uint NOTIFYICON_VERSION_4 = 4;
 
-    // Model choices offered in the menu (Mac status menu stops).
-    private static readonly (string Code, string Name)[] Models =
-    {
-        ("microsoft/mai-transcribe-2", "MAI-Transcribe 2"),
-        ("groq-whisper-v3-turbo", "Whisper v3 Turbo"),
-        ("gpt-transcribe", "GPT Transcribe"),
-        ("nari-qwen3-asr-fast", "Qwen Fast"),
-    };
+    private const uint IMAGE_ICON = 1;
+    private const uint LR_LOADFROMFILE = 0x0010;
+    private const int SM_CXSMICON = 49;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NOTIFYICONDATA
@@ -44,43 +43,79 @@ public sealed class TrayService : IDisposable
         public IntPtr hIcon;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
         public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint uVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NOTIFYICONIDENTIFIER
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public Guid guidItem;
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool Shell_NotifyIcon(uint dwMessage, ref NOTIFYICONDATA lpData);
+    private static extern bool Shell_NotifyIcon(uint message, ref NOTIFYICONDATA data);
+
+    [DllImport("shell32.dll")]
+    private static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER identifier, out NativeMethods.RECT rect);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr LoadImage(IntPtr hInst, string name, uint type, int cx, int cy, uint fuLoad);
+    private static extern IntPtr LoadImage(IntPtr instance, string name, uint type, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
 
     private NOTIFYICONDATA _data;
     private bool _created;
-    private Func<FrameworkElement?> _menuAnchor = () => null;
+    private TrayPanelWindow? _panel;
+    private IReadOnlyList<TranscriptionModel>? _models;
 
     private TrayService() { }
 
-    /// <param name="menuAnchor">Element inside the main window the menu opens from.</param>
-    public void Initialize(Func<FrameworkElement?> menuAnchor)
+    /// Adds the icon and starts listening to it. Call once, after the main window exists.
+    public void Initialize()
     {
-        _menuAnchor = menuAnchor;
+        ForegroundTracker.Start();
+        _ = LoadModelsAsync();
 
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "coworker.ico");
-        if (!File.Exists(iconPath)) return;
-
-        const uint IMAGE_ICON = 1, LR_LOADFROMFILE = 0x0010, LR_DEFAULTSIZE = 0x0040;
-        var icon = LoadImage(IntPtr.Zero, iconPath, IMAGE_ICON, 32, 32, LR_LOADFROMFILE | LR_DEFAULTSIZE);
-        if (icon == IntPtr.Zero) return;
+        var hwnd = WindowService.Shared.Hwnd;
+        var dpi = NativeMethods.GetDpiForWindow(hwnd);
+        var size = GetSystemMetricsForDpi(SM_CXSMICON, dpi > 0 ? dpi : 96);
+        var icon = LoadImage(IntPtr.Zero, Path.Combine(AppContext.BaseDirectory, "Assets", "tray.ico"), IMAGE_ICON, size, size, LR_LOADFROMFILE);
+        if (icon == IntPtr.Zero)
+        {
+            DebugLog.Write("Tray icon could not be loaded");
+            return;
+        }
 
         _data = new NOTIFYICONDATA
         {
             cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
-            hWnd = WindowService.Shared.Hwnd,
+            hWnd = hwnd,
             uID = 1,
             uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE,
             uCallbackMessage = WM_APP_TRAYICON,
             hIcon = icon,
             szTip = "Coworker",
+            szInfo = "",
+            szInfoTitle = "",
+            uVersion = NOTIFYICON_VERSION_4,
         };
-        _created = Shell_NotifyIcon(NIM_ADD, ref _data);
+        AddIcon();
 
         WindowService.Shared.AddMessageHook(WM_APP_TRAYICON, OnTrayMessage);
 
@@ -88,96 +123,95 @@ public sealed class TrayService : IDisposable
         var taskbarCreated = NativeMethods.RegisterWindowMessage("TaskbarCreated");
         WindowService.Shared.AddMessageHook(taskbarCreated, (IntPtr wParam, IntPtr lParam, out IntPtr result) =>
         {
-            _created = Shell_NotifyIcon(NIM_ADD, ref _data);
+            AddIcon();
             result = IntPtr.Zero;
             return true;
         });
+
+        SessionService.Shared.SessionChanged += change =>
+        {
+            if (change == SessionChange.SignedIn) _ = LoadModelsAsync();
+        };
     }
 
     public void Dispose()
     {
+        ForegroundTracker.Stop();
         if (!_created) return;
+
         Shell_NotifyIcon(NIM_DELETE, ref _data);
+        DestroyIcon(_data.hIcon);
         _created = false;
+    }
+
+    /// Opens the quick-settings panel beside the icon (also the menu's "Coworker Panel…").
+    public void ShowPanel()
+    {
+        _panel ??= new TrayPanelWindow();
+        _panel.ShowNear(IconRect() ?? CursorRect());
+    }
+
+    private void AddIcon()
+    {
+        _created = Shell_NotifyIcon(NIM_ADD, ref _data);
+        if (_created) Shell_NotifyIcon(NIM_SETVERSION, ref _data);
     }
 
     private bool OnTrayMessage(IntPtr wParam, IntPtr lParam, out IntPtr result)
     {
         result = IntPtr.Zero;
-        var message = (uint)(lParam.ToInt64() & 0xFFFF);
-        if (message is WM_LBUTTONUP or WM_RBUTTONUP)
-            UiThread.Post(ShowMenu);
+        // Version 4: the event is in the low word of lParam and the anchor point in wParam.
+        var eventId = (uint)(lParam.ToInt64() & 0xFFFF);
+        var x = (short)(wParam.ToInt64() & 0xFFFF);
+        var y = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+
+        switch (eventId)
+        {
+            case NIN_SELECT or NIN_KEYSELECT:
+                UiThread.Post(TogglePanel);
+                break;
+            case WM_CONTEXTMENU:
+                UiThread.Post(() => ShowMenu(x, y));
+                break;
+        }
         return true;
     }
 
-    private void ShowMenu()
+    private void TogglePanel()
     {
-        WindowService.Shared.Show();
-
-        var anchor = _menuAnchor();
-        if (anchor == null) return;
-
-        var settings = AppSettings.Instance;
-        var flyout = new MenuFlyout();
-
-        var openItem = new MenuFlyoutItem { Text = "Open Coworker", Icon = new FontIcon { Glyph = "" } };
-        openItem.Click += (_, _) => WindowService.Shared.Show();
-        flyout.Items.Add(openItem);
-
-        if (!SessionService.Shared.IsAuthenticated)
+        if (_panel?.IsOpen == true)
         {
-            flyout.Items.Add(new MenuFlyoutSeparator());
-            var signInItem = new MenuFlyoutItem { Text = "Sign In", Icon = new FontIcon { Glyph = "" } };
-            signInItem.Click += (_, _) =>
-            {
-                WindowService.Shared.Show();
-                _ = Windows.System.Launcher.LaunchUriAsync(new Uri(ApiConstants.CoworkerLoginUrl));
-            };
-            flyout.Items.Add(signInItem);
-            flyout.Items.Add(new MenuFlyoutSeparator());
-            flyout.Items.Add(CreateQuitItem());
-            flyout.ShowAt(anchor, new FlyoutShowOptions());
+            _panel.Dismiss();
             return;
         }
 
-        flyout.Items.Add(new MenuFlyoutSeparator());
-
-        var languageMenu = new MenuFlyoutSubItem { Text = "Language", Icon = new FontIcon { Glyph = "" } };
-        foreach (var (code, name) in LanguageOption.Languages)
-        {
-            var item = new ToggleMenuFlyoutItem { Text = name, Tag = code, IsChecked = settings.SelectedLanguage == code };
-            item.Click += (s, _) =>
-            {
-                settings.SelectedLanguage = (string)((ToggleMenuFlyoutItem)s!).Tag;
-                settings.Save();
-            };
-            languageMenu.Items.Add(item);
-        }
-        flyout.Items.Add(languageMenu);
-
-        var modelMenu = new MenuFlyoutSubItem { Text = "Model", Icon = new FontIcon { Glyph = "" } };
-        foreach (var (code, name) in Models)
-        {
-            var item = new ToggleMenuFlyoutItem { Text = name, Tag = code, IsChecked = settings.SelectedModel == code };
-            item.Click += (s, _) =>
-            {
-                settings.SelectedModel = (string)((ToggleMenuFlyoutItem)s!).Tag;
-                settings.UserOverrodeSelectedModel = true;
-                settings.Save();
-            };
-            modelMenu.Items.Add(item);
-        }
-        flyout.Items.Add(modelMenu);
-
-        flyout.Items.Add(new MenuFlyoutSeparator());
-        flyout.Items.Add(CreateQuitItem());
-        flyout.ShowAt(anchor, new FlyoutShowOptions());
+        // The click that closed the panel by taking focus away must not open it again.
+        if (_panel?.WasJustDismissed == true) return;
+        ShowPanel();
     }
 
-    private static MenuFlyoutItem CreateQuitItem()
+    private void ShowMenu(int x, int y)
     {
-        var quit = new MenuFlyoutItem { Text = "Quit", Icon = new FontIcon { Glyph = "" } };
-        quit.Click += (_, _) => App.Quit();
-        return quit;
+        _panel?.Dismiss();
+        TrayMenu.Show(x, y, WindowService.Shared.Hwnd, _models);
+    }
+
+    private async Task LoadModelsAsync()
+    {
+        var all = await ApiService.Shared.GetAllModels();
+        _models = all.Transcription;
+    }
+
+    private RectInt32? IconRect()
+    {
+        var id = new NOTIFYICONIDENTIFIER { cbSize = Marshal.SizeOf<NOTIFYICONIDENTIFIER>(), hWnd = _data.hWnd, uID = _data.uID };
+        if (Shell_NotifyIconGetRect(ref id, out var rect) != 0) return null;
+        return new RectInt32(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+    }
+
+    private static RectInt32 CursorRect()
+    {
+        NativeMethods.GetCursorPos(out var point);
+        return new RectInt32(point.X, point.Y, 0, 0);
     }
 }

@@ -1,5 +1,4 @@
 using Coworker.Dictation;
-using Coworker.Paste;
 
 namespace Coworker.Services.VoiceCommands;
 
@@ -7,5 +6,5 @@ namespace Coworker.Services.VoiceCommands;
 public sealed class VoiceCommandResultHandler : IDictationResultHandler
 {
     public Task<bool> TryHandleAsync(string transcript) =>
-        VoiceCommandService.Shared.TryHandleAsync(transcript, new VoiceCommandContext(ForegroundApp.Current()?.Window ?? IntPtr.Zero));
+        VoiceCommandService.Shared.TryHandleAsync(transcript, new VoiceCommandContext(Coworker.Paste.ForegroundApp.Current()?.Window ?? IntPtr.Zero));
 }

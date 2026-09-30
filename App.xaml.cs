@@ -14,6 +14,7 @@ public partial class App : Application
         : "";
     private static readonly string PipeName = "CoworkerWindowsDeepLink" + InstanceSuffix;
     private const string ActivateMessage = "activate";
+    private const string RestartedArgument = "--restarted";
 
     public static Window? MainWindow { get; private set; }
 
@@ -35,9 +36,11 @@ public partial class App : Application
     {
         UiThread.Initialize();
 
-        var link = Environment.GetCommandLineArgs().FirstOrDefault(IsDeepLink);
+        var commandLine = Environment.GetCommandLineArgs();
+        var link = commandLine.FirstOrDefault(IsDeepLink);
 
         _mutex = new System.Threading.Mutex(true, "CoworkerWindowsApp" + InstanceSuffix, out bool isNew);
+        if (!isNew && commandLine.Contains(RestartedArgument) && WaitForPreviousInstance(_mutex)) isNew = true;
         if (!isNew)
         {
             // Hand over to the running instance: it handles the link, or just comes to the front.
@@ -48,10 +51,12 @@ public partial class App : Application
 
         EnsureProtocolHandler(ApiConstants.CoworkerCallbackScheme);
         EnsureProtocolHandler(ApiConstants.CoworkerAlternateScheme);
+        StartupService.Apply();
 
         ThemeService.Shared.Initialize();
         MainWindow = new MainWindow();
-        MainWindow.Activate();
+        // A launch at sign-in starts quietly in the tray (the window opens from the icon).
+        if (!commandLine.Contains(StartupService.BackgroundArgument)) MainWindow.Activate();
 
         if (link != null) _ = DeepLinkService.HandleAsync(link);
 
@@ -75,6 +80,33 @@ public partial class App : Application
     {
         PrepareToQuit();
         Current.Exit();
+    }
+
+    /// Starts a new instance and quits this one (Mac restartApplication). The new instance waits
+    /// for this one to let go of the single-instance mutex.
+    public static void Restart()
+    {
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exe)) return;
+
+        PrepareToQuit();
+        _mutex?.ReleaseMutex();
+        _mutex = null;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, RestartedArgument) { UseShellExecute = true });
+        Current.Exit();
+    }
+
+    // The previous instance releases the mutex (or exits, which abandons it) right after starting us.
+    private static bool WaitForPreviousInstance(System.Threading.Mutex mutex)
+    {
+        try
+        {
+            return mutex.WaitOne(TimeSpan.FromSeconds(5));
+        }
+        catch (System.Threading.AbandonedMutexException)
+        {
+            return true;
+        }
     }
 
     private static bool IsDeepLink(string arg) =>

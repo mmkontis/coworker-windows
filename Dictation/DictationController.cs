@@ -439,7 +439,7 @@ public sealed class DictationController
 
     private static TranscriptionContext BuildContext(AppSettings settings)
     {
-        var activeApp = ForegroundApp.Current()?.DisplayName ?? "Unknown";
+        var activeApp = Paste.ForegroundApp.Current()?.DisplayName ?? "Unknown";
         return new TranscriptionContext(
             RequestId: Guid.NewGuid().ToString().ToUpperInvariant(),
             DeviceId: SessionService.Shared.DeviceId,

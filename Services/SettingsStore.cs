@@ -157,6 +157,9 @@ public static class SettingsStore
     {
         if (fromVersion < 1)
         {
+            // An install that predates the first-run onboarding has been set up already.
+            settings.HasCompletedOnboarding = true;
+
             // A bare "Ctrl" dictation trigger could never register (RegisterHotKey needs a real key)
             // and fired on every Ctrl+C/Ctrl+V hold. Upgrade it, and any empty value, to Ctrl+Shift.
             var shortcut = settings.DictationShortcut?.Trim();

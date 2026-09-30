@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Messaging;
 using Coworker.Bar;
 using Coworker.Models;
 using Coworker.Paste;
@@ -60,6 +61,15 @@ public sealed class DictationService
         };
         hotkeys.DictationKeyUp += () => _ = controller.StopAsync();
         hotkeys.CancelPressed += controller.Cancel;
+
+        // A shortcut recorder that is listening must get the combination, not start a take (Mac: hotkeyManagerSuspend).
+        void SetHotkeysSuspended(bool suspended)
+        {
+            if (suspended) hotkeys.Suspend();
+            else hotkeys.Resume();
+        }
+        WeakReferenceMessenger.Default.Register<HotkeyCaptureMessage>(this, (_, message) => SetHotkeysSuspended(message.Active));
+        Settings.ShortcutRecorder.RecordingChanged += SetHotkeysSuspended;
 
         controller.StateChanged += state =>
         {

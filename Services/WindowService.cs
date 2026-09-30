@@ -48,13 +48,14 @@ public sealed class WindowService
         var preference = NativeMethods.DWMWCP_ROUND;
         NativeMethods.DwmSetWindowAttribute(Hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
 
-        // Closing hides the app to the background instead of exiting, unless we are quitting or the
-        // session is ending (cancelling Closing would otherwise stall logoff and installers).
+        // Closing hides the window to the tray (no taskbar button, like the Mac's red button) instead
+        // of exiting, unless we are quitting or the session is ending (cancelling Closing would
+        // otherwise stall logoff and installers).
         _appWindow.Closing += (_, e) =>
         {
             if (App.IsQuitting || App.IsSessionEnding) return;
             e.Cancel = true;
-            MinimizeToBackground();
+            Hide();
         };
 
         _subclass = new WindowSubclass(Hwnd);
@@ -77,20 +78,36 @@ public sealed class WindowService
     /// Runs <paramref name="hook"/> for a window message sent to the main window (on the UI thread).
     internal void AddMessageHook(uint message, WindowSubclass.MessageHook hook) => _subclass?.Add(message, hook);
 
-    /// Brings the main window to the front, restoring it if it was minimized.
+    /// Brings the main window to the front: shows it if it was hidden to the tray, restores it if it
+    /// was minimized.
     public void Show()
     {
         if (_window == null || _appWindow == null) return;
 
+        if (!_appWindow.IsVisible) _appWindow.Show();
         if (_appWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Minimized)
             presenter.Restore();
         _window.Activate();
         NativeMethods.SetForegroundWindow(Hwnd);
     }
 
-    public void MinimizeToBackground()
+    /// Hides the window (and its taskbar button); the app keeps running in the tray.
+    public void Hide() => _appWindow?.Hide();
+
+    public bool IsVisible => _appWindow?.IsVisible == true;
+
+    /// White caption buttons for the dark sign-in and onboarding screens; the theme's own otherwise.
+    public void SetCaptionButtonsLight(bool light)
     {
-        if (_appWindow?.Presenter is OverlappedPresenter presenter) presenter.Minimize();
+        if (_appWindow == null) return;
+
+        var titleBar = _appWindow.TitleBar;
+        titleBar.ButtonBackgroundColor = Colors.Transparent;
+        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        titleBar.ButtonForegroundColor = light ? Colors.White : null;
+        titleBar.ButtonHoverForegroundColor = light ? Colors.White : null;
+        titleBar.ButtonHoverBackgroundColor = light ? Windows.UI.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF) : null;
+        titleBar.ButtonInactiveForegroundColor = light ? Windows.UI.Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF) : null;
     }
 
     private bool OnGetMinMaxInfo(IntPtr wParam, IntPtr lParam, out IntPtr result)

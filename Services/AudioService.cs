@@ -19,6 +19,16 @@ public sealed class AudioService : IAudioCapture
 {
     public static AudioService Shared { get; } = new();
 
+    /// True when Windows lists at least one active capture device.
+    public static bool IsMicrophoneAvailable
+    {
+        get
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            return enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active).Count > 0;
+        }
+    }
+
     // 85 ms of 16 kHz audio, the length of the Mac's 4096-frame tap buffer at 48 kHz.
     private const int WindowSamples = 1360;
     private const float LevelSensitivity = 8f;

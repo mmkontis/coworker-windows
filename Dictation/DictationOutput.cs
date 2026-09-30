@@ -27,7 +27,7 @@ internal sealed class DictationOutput : IDictationOutput
     public void QuotaExceeded(string message, int? currentUsage, int? limit, string url) =>
         UpgradePrompt.Show(new UpgradeRequest(message, url, currentUsage, limit, "Upgrade"));
 
-    public void MicrophoneAccessNeeded() => MicrophonePermissionWindow.ShowPrompt();
+    public void MicrophoneAccessNeeded() => MicrophonePermission.ShowPermissionRequired();
 
     public void PlayStartSound() => DictationSounds.Shared.PlayStart();
 
