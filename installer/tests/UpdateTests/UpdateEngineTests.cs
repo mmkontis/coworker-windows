@@ -178,6 +178,27 @@ public sealed class UpdateEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_feed_shipped_in_the_website_repo_reads_as_up_to_date_while_it_has_no_releases()
+    {
+        // Humanlike-next/public/coworker/appcast-windows.xml, exactly as it is checked in.
+        string? feedFile = null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null && feedFile == null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "Humanlike-next", "public", "coworker", "appcast-windows.xml");
+            if (File.Exists(candidate)) feedFile = candidate;
+        }
+        if (feedFile == null) return;   // the website repo is not next to this checkout
+
+        var text = File.ReadAllText(feedFile);
+        _server.Serve("/appcast-windows.xml", text);
+        var result = await NewEngine().CheckAsync(false);
+        if (text.Contains("<item>"))
+            Assert.NotEqual(UpdateCheckStatus.Failed, result.Status);   // releases have been published since
+        else
+            Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
+    }
+
+    [Fact]
     public async Task Persists_the_time_of_the_last_successful_check()
     {
         ServeFeed(ServeInstaller("1.0.0", "1"));

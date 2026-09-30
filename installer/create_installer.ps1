@@ -332,6 +332,7 @@ $ItemPath = Join-Path $ReleaseDir 'appcast-item-windows.xml'
 New-Item -ItemType Directory -Force -Path $DownloadsDir | Out-Null
 $PublishedInstaller = Join-Path $DownloadsDir $InstallerName
 Copy-Item -LiteralPath $FinalInstaller -Destination $PublishedInstaller -Force
+Copy-Item -LiteralPath "$FinalInstaller.sha256" -Destination "$PublishedInstaller.sha256" -Force   # read by scripts/update-coworker-downloads.py
 
 if ($UpdateAppcast) {
     Write-Step 'Adding the item to appcast-windows.xml'
@@ -355,14 +356,16 @@ if ($UpdateAppcast) {
 
     $webRoot = (Resolve-Path (Join-Path $WebPublicDir '..\..') -ErrorAction SilentlyContinue)
     $downloadsScript = if ($webRoot) { Join-Path $webRoot.Path 'scripts\update-coworker-downloads.py' } else { $null }
+    $downloadsRefreshed = $false
     $python = Get-Command python -ErrorAction SilentlyContinue
     if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
     if ($downloadsScript -and (Test-Path -LiteralPath $downloadsScript) -and $python) {
         & $python.Source $downloadsScript --public-dir $WebPublicDir
-        if ($LASTEXITCODE -ne 0) { Write-Warn 'update-coworker-downloads.py failed; run it by hand before deploying.' }
+        if ($LASTEXITCODE -eq 0) { $downloadsRefreshed = $true }
+        else { Write-Warn 'update-coworker-downloads.py failed; run it by hand before deploying.' }
     }
     else {
-        Write-Warn "Run `python scripts/update-coworker-downloads.py` in the web app to refresh the /coworker/download page data."
+        Write-Warn 'Run "python scripts/update-coworker-downloads.py" in the web app (Humanlike-next) to refresh public/coworker/latest.json, the /coworker/download page data.'
     }
 }
 
@@ -386,13 +389,16 @@ if ($Length -gt 90MB -and $BaseUrl -like 'https://humanlike.co/*') {
 
 Write-Host ''
 Write-Host 'To publish this update:' -ForegroundColor Cyan
-Write-Note "1. Confirm $PublishedInstaller is deployed with the web app (or uploaded to $BaseUrl)"
+$step = 1
+Write-Note "$step. Confirm $PublishedInstaller is deployed with the web app (or uploaded to $BaseUrl)"; $step++
 if ($UpdateAppcast) {
-    Write-Note '2. appcast-windows.xml and public/coworker/latest.json were updated: review, commit'
+    Write-Note "$step. appcast-windows.xml was updated: review and commit it"; $step++
+    if ($downloadsRefreshed) { Write-Note "$step. public/coworker/latest.json was refreshed: commit it with the appcast"; $step++ }
+    else { Write-Note "$step. python scripts/update-coworker-downloads.py   (in Humanlike-next; refreshes /coworker/download), then commit latest.json"; $step++ }
 }
 else {
-    Write-Note "2. Paste $ItemPath at the top of $AppcastPath (or re-run with -UpdateAppcast)"
-    Write-Note '3. python scripts/update-coworker-downloads.py   (refreshes the /coworker/download page data)'
+    Write-Note "$step. Paste $ItemPath at the top of $AppcastPath (or re-run with -UpdateAppcast)"; $step++
+    Write-Note "$step. python scripts/update-coworker-downloads.py   (in Humanlike-next; refreshes /coworker/download), then commit latest.json"; $step++
 }
-Write-Note '4. Deploy the website'
-Write-Note "5. Install the previous build, wait for (or trigger) 'Check for Updates...', and confirm it upgrades to $Version"
+Write-Note "$step. Deploy the website"; $step++
+Write-Note "$step. Install the previous build, wait for (or trigger) 'Check for Updates...', and confirm it upgrades to $Version"
