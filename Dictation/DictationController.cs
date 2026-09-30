@@ -44,7 +44,7 @@ public sealed class DictationController
     }
 
     /// Whether the microphone may be opened; replaced in tests.
-    public Func<bool> IsMicrophoneAllowed { get; init; } = MicrophonePermission.IsAllowed;
+    public Func<bool> IsMicrophoneAllowed { get; init; } = MicrophoneConsent.IsAllowed;
 
     /// Whether a session exists; replaced in tests.
     public Func<bool> IsSignedIn { get; init; } = () => SessionService.Shared.IsAuthenticated;

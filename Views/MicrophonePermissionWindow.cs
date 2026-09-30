@@ -121,7 +121,7 @@ public sealed class MicrophonePermissionWindow : FloatingWindow
         AutomationProperties.SetName(openSettings, "Open Settings");
         openSettings.Click += (_, _) =>
         {
-            MicrophonePermission.OpenSettings();
+            MicrophoneConsent.OpenSettings();
             Close();
         };
 
