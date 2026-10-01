@@ -27,6 +27,7 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
 
     private readonly ManualResetEventSlim _ready = new(false);
     private readonly HotkeyStateMachine _machine;
+    private readonly HotkeyStateMachine _chatMachine;   // the chat-completion shortcut, on its own timers
     private readonly InputNative.HookProc _keyboardProc;
     private readonly InputNative.HookProc _mouseProc;
     private readonly RawWindowNative.WndProc _windowProc;
@@ -36,12 +37,15 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
     private IntPtr _keyboardHook;
     private IntPtr _mouseHook;
     private volatile int _suspendCount;
+    private int _suspendGeneration;   // bumped by every Suspend/Resume, so the watchdog knows nothing moved
     private volatile bool _cancelArmed;
     private volatile Action<InputObservation>? _observer;
 
     public GlobalHotkeyService()
     {
         _machine = new HotkeyStateMachine(this, OnAction, () => _cancelArmed);
+        // Escape is the dictation machine's job (it cancels whichever take is running), so never armed here.
+        _chatMachine = new HotkeyStateMachine(new TimerOffsetPlatform(this, ChatTimerOffset), OnChatAction, () => false);
         _keyboardProc = KeyboardProc;
         _mouseProc = MouseProc;
         _windowProc = WindowProc;
@@ -64,6 +68,12 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
     /// The clipboard shortcut was pressed (UI thread).
     public event Action? ClipboardHotkeyPressed;
 
+    /// The chat-completion shortcut went down (UI thread).
+    public event Action? ChatKeyDown;
+
+    /// The chat-completion shortcut was released (UI thread).
+    public event Action? ChatKeyUp;
+
     /// Escape only cancels while a take is in flight; the dictation controller keeps this current.
     public bool CancelArmed
     {
@@ -78,12 +88,24 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
     public void Suspend()
     {
         Interlocked.Increment(ref _suspendCount);
+        var generation = Interlocked.Increment(ref _suspendGeneration);
         Post(CmdApply);
+
+        // A recorder that never says it finished would leave every shortcut dead with no sign of it.
+        // Nobody records a shortcut for a minute: after that, stand back up.
+        _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ =>
+        {
+            if (Volatile.Read(ref _suspendGeneration) != generation || _suspendCount == 0) return;
+            DebugLog.Write($"Hotkeys were still suspended after a minute ({_suspendCount}); resuming");
+            Interlocked.Exchange(ref _suspendCount, 0);
+            Post(CmdApply);
+        }, TaskScheduler.Default);
     }
 
     public void Resume()
     {
         if (Interlocked.Decrement(ref _suspendCount) < 0) Interlocked.Exchange(ref _suspendCount, 0);
+        Interlocked.Increment(ref _suspendGeneration);
         Post(CmdApply);
     }
 
@@ -115,6 +137,17 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
 
     void IHotkeyPlatform.StopTimer(HotkeyTimer timer) =>
         InputNative.KillTimer(_window, (UIntPtr)((int)timer + 1));
+
+    // Timer ids 1-3 belong to the dictation machine, ChatTimerOffset + 1.. to the chat one.
+    private const int ChatTimerOffset = 10;
+
+    private sealed class TimerOffsetPlatform(GlobalHotkeyService host, int offset) : IHotkeyPlatform
+    {
+        public bool IsKeyDown(uint vk) => InputNative.IsDown((int)vk);
+        public void StartTimer(HotkeyTimer timer, int milliseconds) =>
+            InputNative.SetTimer(host._window, (UIntPtr)(offset + (int)timer + 1), (uint)milliseconds, null);
+        public void StopTimer(HotkeyTimer timer) => InputNative.KillTimer(host._window, (UIntPtr)(offset + (int)timer + 1));
+    }
 
     // ===== Hook thread =====
 
@@ -156,7 +189,9 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
                 UiThread.Post(() => ClipboardHotkeyPressed?.Invoke());
                 return IntPtr.Zero;
             case InputNative.WM_TIMER:
-                _machine.OnTimer((HotkeyTimer)((int)wParam - 1));
+                var id = (int)wParam;
+                if (id > ChatTimerOffset) _chatMachine.OnTimer((HotkeyTimer)(id - ChatTimerOffset - 1));
+                else _machine.OnTimer((HotkeyTimer)(id - 1));
                 return IntPtr.Zero;
             case CmdApply:
                 Apply();
@@ -178,22 +213,38 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
         if (_suspendCount > 0)
         {
             _machine.Configure(HotkeyShortcut.None);
+            _chatMachine.Configure(HotkeyShortcut.None);
+            DebugLog.Write($"Hotkeys suspended while a shortcut is recorded ({_suspendCount})");
             return;
         }
 
         var settings = AppSettings.Instance;
-        // A stored shortcut nobody can use (no modifier) falls back to the default instead of turning dictation off.
-        var dictation = HotkeyShortcut.TryParse(settings.DictationShortcut, out var parsed) && parsed.IsValid
-            ? parsed
-            : HotkeyShortcut.TryParse(AppSettings.DefaultDictationShortcut, out parsed) ? parsed : HotkeyShortcut.None;
+        // A stored shortcut nobody can use (no modifier, or Ctrl+A and the like) falls back to the default
+        // instead of turning dictation off.
+        HotkeyShortcut dictation;
+        if (HotkeyShortcut.TryParse(settings.DictationShortcut, out var parsed) && parsed.IsValid)
+        {
+            dictation = parsed;
+        }
+        else
+        {
+            dictation = HotkeyShortcut.TryParse(AppSettings.DefaultDictationShortcut, out parsed) ? parsed : HotkeyShortcut.None;
+            DebugLog.Write($"Dictation shortcut '{settings.DictationShortcut}' can't be used; using {dictation}");
+        }
         _machine.Configure(dictation);
+
+        // The chat shortcut: off when it can't be used or would collide with dictation's.
+        var chat = HotkeyShortcut.TryParse(settings.ChatShortcut, out var chatParsed) && chatParsed.IsValid && chatParsed != dictation
+            ? chatParsed
+            : HotkeyShortcut.None;
+        _chatMachine.Configure(chat);
 
         if (HotkeyShortcut.TryParse(settings.ClipboardShortcut, out var clipboard) && clipboard.Vk != 0 && clipboard.Modifiers != ShortcutModifiers.None &&
             !InputNative.RegisterHotKey(_window, ClipboardHotkeyId, (uint)clipboard.Modifiers | MOD_NOREPEAT, clipboard.Vk))
         {
             DebugLog.Write($"Clipboard shortcut {clipboard} is in use by another app (error {Marshal.GetLastWin32Error()})");
         }
-        DebugLog.Write($"Hotkeys applied: dictation={dictation} clipboard={settings.ClipboardShortcut}");
+        DebugLog.Write($"Hotkeys applied: dictation={dictation} chat={(chat == HotkeyShortcut.None ? "off" : chat)} clipboard={settings.ClipboardShortcut}");
     }
 
     private void ApplyObserver()
@@ -225,6 +276,23 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
         }
     }
 
+    private void OnChatAction(HotkeyAction action)
+    {
+        DebugLog.Write($"Chat hotkey action: {action}");
+        switch (action)
+        {
+            case HotkeyAction.Start:
+                UiThread.Post(() => ChatKeyDown?.Invoke());
+                break;
+            case HotkeyAction.Stop:
+                UiThread.Post(() => ChatKeyUp?.Invoke());
+                break;
+            case HotkeyAction.Cancel:   // a slow chord such as Ctrl+Win+E: drop the take it started
+                UiThread.Post(() => CancelPressed?.Invoke());
+                break;
+        }
+    }
+
     private IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0 && _suspendCount == 0)
@@ -237,13 +305,16 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
                 var isDown = msg is InputNative.WM_KEYDOWN or InputNative.WM_SYSKEYDOWN;
                 var injected = (flags & InputNative.LLKHF_INJECTED) != 0;
 
-                if (_machine.OnKey(vk, isDown, injected)) return (IntPtr)1;
+                var swallowDictation = _machine.OnKey(vk, isDown, injected);
+                var swallowChat = _chatMachine.OnKey(vk, isDown, injected);
+                if (swallowDictation || swallowChat) return (IntPtr)1;
                 if (!injected) Observe(false, vk, isDown);
-                if (!isDown && !injected && vk is InputNative.VK_LWIN or InputNative.VK_RWIN && _machine.WinKeyUsed)
+                if (!isDown && !injected && vk is InputNative.VK_LWIN or InputNative.VK_RWIN && (_machine.WinKeyUsed || _chatMachine.WinKeyUsed))
                 {
                     // A hold that used the Windows key would open the Start menu when it goes up. A key
                     // in between stops that, so swallow the release and send it again after the mask key.
                     _machine.WinKeyUsed = false;
+                    _chatMachine.WinKeyUsed = false;
                     InputNative.Send((InputNative.VK_UNASSIGNED, false), (InputNative.VK_UNASSIGNED, true), ((ushort)vk, true));
                     return (IntPtr)1;
                 }

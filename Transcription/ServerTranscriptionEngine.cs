@@ -5,8 +5,8 @@ namespace Coworker.Transcription;
 
 /// <summary>
 /// Transcription on the Coworker server (Mac: the WebSocket and HTTP paths of ContentViewModel). A take
-/// streams over the realtime socket while it is recorded; if that fails, times out or is superseded
-/// by a newer take, it is sent once over HTTP from the finished recording. HTTP alone is used whenever
+/// streams over the realtime socket while it is recorded; if that fails or times out, it is sent once
+/// over HTTP from the finished recording. HTTP alone is used whenever
 /// the socket never worked.
 /// </summary>
 internal sealed class ServerTranscriptionEngine : ITranscriptionEngine
@@ -39,7 +39,9 @@ internal sealed class ServerTranscriptionEngine : ITranscriptionEngine
                     DictationTelemetry.Send("coworker.client.retry.http_fallback", "retry", "retrying", job, job.Context,
                         durationMs: (DateTime.UtcNow - job.StartedAt).TotalMilliseconds, transport: "websocket",
                         metadata: new Dictionary<string, object> { ["trigger"] = result.Trigger ?? "", ["next_transport"] = "http" });
-                    stream.Cancel(result.Trigger ?? "http_fallback");
+                    // Only stop listening: a "cancel" on the shared socket would also wipe a newer take being
+                    // recorded on it. A late answer for this take is ignored by its request id.
+                    stream.Detach();
                     break;
                 default:
                     stream.Cancel("disconnect_http_fallback");   // release what the server holds for a session that no longer works

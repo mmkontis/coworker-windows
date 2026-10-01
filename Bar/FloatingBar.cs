@@ -25,10 +25,11 @@ internal sealed class FloatingBar : IDisposable
     private const uint CmdMode = InputNative.WM_APP + 1;
     private const uint CmdPlace = InputNative.WM_APP + 2;
     private const uint CmdQuit = InputNative.WM_APP + 3;
-    private const int FrameTimer = 1;
     private const int DesktopTimer = 2;
-    private const int FrameMs = 16;
     private const int BarTickMs = 80;   // the meter is recomputed every 80 ms
+    private const double BarSmoothingMs = 40;     // bars close ~87 % of the gap in one 80 ms tick (Mac: easeInOut 0.08)
+    private const double LevelSmoothingMs = 50;   // the dot (Mac: easeInOut 0.1)
+    private const double RestHeight = 2;
     private const int BarCount = 15;
     private const int BottomMarginDip = 40;
 
@@ -38,13 +39,17 @@ internal sealed class FloatingBar : IDisposable
     private readonly Thread _thread;
 
     // Bar thread only, from here.
-    private readonly EasedValue[] _barsEased = Enumerable.Range(0, BarCount).Select(_ => new EasedValue(2, 80)).ToArray();
-    private readonly double[] _barHeights = Enumerable.Repeat(2.0, BarCount).ToArray();
-    private readonly EasedValue _dotLevel = new(0, 100);
+    private readonly double[] _barHeights = Enumerable.Repeat(RestHeight, BarCount).ToArray();   // Mac barHeights: the targets
+    private readonly double[] _barsShown = Enumerable.Repeat(RestHeight, BarCount).ToArray();    // what is drawn, gliding to them
+    private double _levelTarget, _levelShown;
+    private long _lastFrameAt;
     private readonly EasedValue _alpha = new(1, 100);
+    private long _enterStartedAt = long.MinValue / 2;        // when the idle pill began growing into the recording pill
+    private const double EnterMs = 170;                      // about when the start chime is heard
     private readonly BarNative.DesktopFollower _desktops = new();
     private IntPtr _hwnd;
     private BarMode _mode;
+    private bool _chat;
     private long _lastBarTick;
     private double _scale = 1;
     private int _x, _y, _width, _height;
@@ -74,7 +79,10 @@ internal sealed class FloatingBar : IDisposable
     /// command badge lives in this same window) is centred on it.
     public BarPlacement? Placement => _placement;
 
-    public void SetMode(BarMode mode) => Post(CmdMode, (IntPtr)(int)mode);
+    /// <param name="chat">A chat-completion take: the bar turns yellow.</param>
+    public void SetMode(BarMode mode, bool chat = false) => Post(CmdMode, (IntPtr)((int)mode | (chat ? ChatFlag : 0)));
+
+    private const int ChatFlag = 0x100;
 
     /// Puts the bar at the bottom centre of the screen with the mouse, unless it was dragged there already.
     public void PlaceOnCursorDisplay() => Post(CmdPlace, IntPtr.Zero);
@@ -116,10 +124,29 @@ internal sealed class FloatingBar : IDisposable
         InputNative.SetTimer(hwnd, (UIntPtr)DesktopTimer, 1000, null);
         _ready.Set();
 
-        while (InputNative.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+        // Idle, the thread sleeps in GetMessage. Animating, it drains the queue and draws one frame per
+        // display refresh: WM_TIMER can't do that (its 15.6 ms granularity turns a 16 ms timer into ~31 ms,
+        // which is what made the meter look choppy).
+        while (true)
         {
-            InputNative.TranslateMessage(ref msg);
-            InputNative.DispatchMessage(ref msg);
+            if (!_framesRunning)
+            {
+                if (InputNative.GetMessage(out var msg, IntPtr.Zero, 0, 0) <= 0) return;
+                InputNative.TranslateMessage(ref msg);
+                InputNative.DispatchMessage(ref msg);
+                continue;
+            }
+
+            while (BarNative.PeekMessage(out var msg, IntPtr.Zero, 0, 0, BarNative.PM_REMOVE))
+            {
+                if (msg.message == InputNative.WM_QUIT) return;
+                InputNative.TranslateMessage(ref msg);
+                InputNative.DispatchMessage(ref msg);
+            }
+            if (!_framesRunning) continue;
+
+            OnFrame();
+            BarNative.WaitForNextFrame();
         }
     }
 
@@ -128,7 +155,9 @@ internal sealed class FloatingBar : IDisposable
         switch (msg)
         {
             case CmdMode:
-                SetModeCore((BarMode)(int)wParam);
+                _chat = ((int)wParam & ChatFlag) != 0;
+                SetModeCore((BarMode)((int)wParam & ~ChatFlag));
+                Render();
                 return IntPtr.Zero;
             case CmdPlace:
                 Place(initial: false);
@@ -138,8 +167,7 @@ internal sealed class FloatingBar : IDisposable
                 return IntPtr.Zero;
 
             case InputNative.WM_TIMER:
-                if ((int)wParam == FrameTimer) OnFrame();
-                else DesktopCheck();
+                DesktopCheck();
                 return IntPtr.Zero;
 
             case RawWindowNative.WM_MOUSEACTIVATE:
@@ -177,15 +205,27 @@ internal sealed class FloatingBar : IDisposable
     private void SetModeCore(BarMode mode)
     {
         if (_mode == mode) return;
+        var fromIdle = _mode == BarMode.Idle;
         _mode = mode;
 
-        // The meter starts from rest each time, like a freshly appeared SwiftUI view.
-        Array.Fill(_barHeights, 2.0);
-        foreach (var bar in _barsEased) bar.Set(2);
-        _dotLevel.Set(0);
+        // A take starting: grow out of the idle pill rather than popping to full size.
+        var now0 = Environment.TickCount64;
+        if (fromIdle && mode != BarMode.Idle) _enterStartedAt = now0;
+
+        // The meter settles back to flat (transcribing) or starts from rest (a new take, like a freshly
+        // appeared SwiftUI view).
+        Array.Fill(_barHeights, RestHeight);
+        _levelTarget = 0;
+        if (mode is BarMode.Starting or BarMode.Recording && fromIdle)
+        {
+            Array.Fill(_barsShown, RestHeight);
+            _levelShown = 0;
+        }
         _lastBarTick = 0;
+        _lastFrameAt = Environment.TickCount64;
         RawWindowNative.SetWindowText(_hwnd, mode switch
         {
+            BarMode.Starting => "Coworker dictation: starting",
             BarMode.Recording => "Coworker dictation: recording",
             BarMode.Transcribing => "Coworker dictation: transcribing",
             _ => "Coworker dictation",
@@ -196,17 +236,10 @@ internal sealed class FloatingBar : IDisposable
 
     private void EnsureFrames()
     {
-        var animating = _mode != BarMode.Idle || _dragging || _alpha.IsMoving(Environment.TickCount64);
-        if (animating && !_framesRunning)
-        {
-            InputNative.SetTimer(_hwnd, (UIntPtr)FrameTimer, FrameMs, null);
-            _framesRunning = true;
-        }
-        else if (!animating && _framesRunning)
-        {
-            InputNative.KillTimer(_hwnd, (UIntPtr)FrameTimer);
-            _framesRunning = false;
-        }
+        var now = Environment.TickCount64;
+        var animating = _mode != BarMode.Idle || _dragging || _alpha.IsMoving(now) || now - _enterStartedAt < EnterMs;
+        if (animating && !_framesRunning) _lastFrameAt = Environment.TickCount64;
+        _framesRunning = animating;
     }
 
     private void OnFrame()
@@ -215,35 +248,44 @@ internal sealed class FloatingBar : IDisposable
         if (_mode == BarMode.Recording && now - _lastBarTick >= BarTickMs)
         {
             _lastBarTick = now;
-            UpdateMeter(now);
+            UpdateMeter();
         }
+
+        // Each drawn value closes a fixed share of the gap per millisecond, so a new target mid-glide
+        // carries on smoothly instead of restarting from a standstill.
+        var elapsed = Math.Clamp(now - _lastFrameAt, 0, 100);
+        _lastFrameAt = now;
+        var barStep = 1 - Math.Exp(-elapsed / BarSmoothingMs);
+        for (var i = 0; i < BarCount; i++) _barsShown[i] += (_barHeights[i] - _barsShown[i]) * barStep;
+        _levelShown += (_levelTarget - _levelShown) * (1 - Math.Exp(-elapsed / LevelSmoothingMs));
+
         Render();
         EnsureFrames();
     }
 
-    // Each bar chases a target from the input level: the centre bars most, each with a little random variation.
-    private void UpdateMeter(long now)
+    // Each bar chases a target from the input level: the centre bars most, each with random variation.
+    // Livelier than the Mac's defaults (max 18, volatility 1, variation 0.7-1.3, damping 0.6) by request:
+    // taller bars, a wider spread between neighbours, a quicker follow, and a curve that lifts normal
+    // speaking volume instead of saving the height for shouting. 34 dip + padding still fits the window.
+    private const double MeterMaxHeight = 24, MeterPeakHeight = 34, MeterVolatility = 1.6, MeterDamping = 0.75;
+
+    private void UpdateMeter()
     {
         var level = Math.Clamp(_level(), 0f, 1f);
-        _dotLevel.MoveTo(level, now);
+        _levelTarget = level;
+        var lifted = Math.Pow(level, 0.7);
 
-        const double baseHeight = 2, maxHeight = 18, volatility = 1.0, damping = 0.6;
         for (var i = 0; i < BarCount; i++)
         {
             var sensitivity = 1.0 - Math.Abs(i - 7) / 10.0;
-            var variation = 0.7 + Random.Shared.NextDouble() * 0.6;
-            var target = baseHeight + level * sensitivity * variation * (maxHeight - baseHeight) * volatility;
-            var height = _barHeights[i] + (target - _barHeights[i]) * damping;
-            _barHeights[i] = Math.Clamp(height, baseHeight, maxHeight * 1.5);
-            _barsEased[i].MoveTo(_barHeights[i], now);
+            var variation = 0.5 + Random.Shared.NextDouble();
+            var target = RestHeight + lifted * sensitivity * variation * (MeterMaxHeight - RestHeight) * MeterVolatility;
+            var height = _barHeights[i] + (target - _barHeights[i]) * MeterDamping;
+            _barHeights[i] = Math.Clamp(height, RestHeight, MeterPeakHeight);
         }
     }
 
-    private BarFrame BuildFrame(long now) => new(
-        _mode,
-        _dotLevel.At(now),
-        _barsEased.Select(bar => bar.At(now)).ToArray(),
-        now % 1000 / 1000.0 * 360);
+    private BarFrame BuildFrame(long now) => new(_mode, _levelShown, _barsShown, now % 1000 / 1000.0 * 360, _chat, Math.Clamp((now - _enterStartedAt) / EnterMs, 0, 1), now);
 
     private void Render()
     {
@@ -414,7 +456,7 @@ internal sealed class FloatingBar : IDisposable
 
     private void Teardown()
     {
-        InputNative.KillTimer(_hwnd, (UIntPtr)FrameTimer);
+        _framesRunning = false;
         InputNative.KillTimer(_hwnd, (UIntPtr)DesktopTimer);
         DisposeSurface();
         DestroyCursors();

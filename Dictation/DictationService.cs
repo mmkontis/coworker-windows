@@ -41,6 +41,9 @@ public sealed class DictationService
         DictionaryCache.ExtraWordProviders.Add(VoiceCommandService.Shared.TriggerPhrasesForPriming);
         controller.AddResultHandler(new VoiceCommandResultHandler());
         FocusTracker.Shared.Start();
+        // The first take then starts listening at once instead of after half a second of device setup.
+        AudioService.Shared.Prepare();
+        DictationSounds.Shared.Prepare();
         PasteEngine.Shared.ManualPasteConfirmed += AutoSendSuggestionController.Shared.RecordPaste;
 
         // The bar is always there: an idle pill until a take starts (Mac: showIdleRecordingWindow).
@@ -54,13 +57,35 @@ public sealed class DictationService
         };
 
         var hotkeys = Hotkeys = new GlobalHotkeyService();
-        hotkeys.DictationKeyDown += () =>
+        // One take at a time: the shortcut that started it is the one whose release ends it.
+        DictationMode? holding = null;
+        void Begin(DictationMode mode)
         {
+            if (controller.IsCaptureActive) return;
+            holding = mode;
             bar.PlaceOnCursorDisplay();
-            controller.Start();
+            controller.Start(mode);
+        }
+        void End(DictationMode mode)
+        {
+            if (holding != mode) return;
+            holding = null;
+            _ = controller.StopAsync();
+        }
+
+        hotkeys.DictationKeyDown += () => Begin(DictationMode.Dictation);
+        hotkeys.DictationKeyUp += () => End(DictationMode.Dictation);
+        // Chat completion (Mac: the chat hotkey target, ignored while Chat Mode is off).
+        hotkeys.ChatKeyDown += () =>
+        {
+            if (AppSettings.Instance.ChatModeEnabled) Begin(DictationMode.Chat);
         };
-        hotkeys.DictationKeyUp += () => _ = controller.StopAsync();
-        hotkeys.CancelPressed += controller.Cancel;
+        hotkeys.ChatKeyUp += () => End(DictationMode.Chat);
+        hotkeys.CancelPressed += () =>
+        {
+            holding = null;
+            controller.Cancel();
+        };
 
         // A shortcut recorder that is listening must get the combination, not start a take (Mac: hotkeyManagerSuspend).
         void SetHotkeysSuspended(bool suspended)
@@ -75,12 +100,14 @@ public sealed class DictationService
         {
             hotkeys.CancelArmed = controller.IsCancelable;
             if (state == DictationState.Starting) VoiceCommandService.Shared.RefreshIfNeeded();
+            if (state == DictationState.Idle) holding = null;
             bar.SetMode(state switch
             {
-                DictationState.Starting or DictationState.Recording => BarMode.Recording,
+                DictationState.Starting => BarMode.Starting,
+                DictationState.Recording => BarMode.Recording,
                 DictationState.Transcribing => BarMode.Transcribing,
                 _ => BarMode.Idle,
-            });
+            }, chat: controller.Mode == DictationMode.Chat);
         };
 
         _ = RuntimeConfigService.Shared.FetchAndApplyOnLaunchAsync();

@@ -27,6 +27,10 @@ public partial class AppSettings
 
     public string? UserEmail { get; set; }
     public string? ConnectedUserId { get; set; }
+
+    /// The account's name and Google photo from the server, for the sidebar's account row.
+    public string? UserFullName { get; set; }
+    public string? UserPhotoUrl { get; set; }
     public string? DeviceId { get; set; }
     public bool IsConnected { get; set; }
 
@@ -37,10 +41,15 @@ public partial class AppSettings
     public bool IsAcademic { get; set; }
     public bool ChatModeEnabled { get; set; } = true;
     public bool EnableFunctions { get; set; }
-    public const string DefaultChatShortcut = "Ctrl+Shift+C";
+    /// Chat completion (Mac default: Fn+Shift). Ctrl+Win stays clear of the Ctrl+Shift dictation hold and
+    /// of AltGr (Ctrl+Alt on many keyboards).
+    public const string DefaultChatShortcut = "Ctrl+Win";
     public string ChatShortcut { get; set; } = DefaultChatShortcut;
 
     public int? TestedTypingWpm { get; set; }
+
+    /// The dashboard's period for words and time saved: 7 or 30 days, kept between launches.
+    public int DashboardRangeDays { get; set; } = 7;
 
     public void Save()
     {

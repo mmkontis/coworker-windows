@@ -163,11 +163,11 @@
                 <settings:SettingsSection Title="Voice Shortcuts">
                     <StackPanel Spacing="16">
                         <TextBlock Style="{StaticResource SettingsNoteStyle}"
-                                   Text="Hold a shortcut to record and release it to finish. Record any modifier + key combo, or keep the Ctrl + Shift default." />
+                                   Text="Hold a shortcut to record and release it to finish. Click the box, then either press a combo such as Ctrl + Shift + D, or hold modifiers on their own (Ctrl, Ctrl + Shift, Ctrl + Win) and let go." />
                         <settings:SettingsRow Title="Dictation Shortcut"
                                               Subtitle="Starts transcription while you hold the shortcut">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <settings:ShortcutRecorder x:Name="DictationRecorder"
+                                <settings:ShortcutRecorder x:Name="DictationRecorder" AllowModifierOnly="True"
                                                            AutomationProperties.Name="Dictation shortcut"
                                                            ShortcutRecorded="OnDictationShortcutRecorded" />
                                 <Button Content="Use Ctrl + Shift" Click="OnUseDefaultDictationShortcut"
@@ -177,7 +177,7 @@
                         </settings:SettingsRow>
                         <Button Content="Reset to Ctrl + Shift Default" Click="OnUseDefaultDictationShortcut" />
                         <TextBlock Style="{StaticResource SettingsNoteStyle}"
-                                   Text="Use Ctrl, Shift, Alt, or Win combos for custom shortcuts. Ctrl + Shift is the default." />
+                                   Text="A single modifier (Ctrl or Alt alone) works too: a quick Ctrl + C still copies, only a hold starts dictation. The laptop Fn key can't be used: most keyboards never tell Windows about it." />
                     </StackPanel>
                 </settings:SettingsSection>
 

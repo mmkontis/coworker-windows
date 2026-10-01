@@ -91,7 +91,7 @@ public sealed partial class AnalyticsPage : Page
         var wpm = AppSettings.Instance.TestedTypingWpm;
         var wpmText = wpm is > 0 ? $"At {wpm} WPM" : "At 40 WPM";
 
-        var bestDayValue = bestDay != null && bestDay.Words > 0 ? bestDay.Words.ToString() : "—";
+        var bestDayValue = bestDay != null && bestDay.Words > 0 ? bestDay.Words.ToString("N0") : "—";
         var bestDayHelper = bestDay != null && bestDay.Words > 0
             ? bestDay.Date.ToString("MMM d") : "Your top day will show here";
 

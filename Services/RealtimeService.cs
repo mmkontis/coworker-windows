@@ -6,7 +6,11 @@ using Coworker.Helpers;
 
 namespace Coworker.Services;
 
-public sealed record RealtimeTranscription(string Text, JsonElement Data);
+/// RequestId names the take the server is answering (the request_id sent with its "stop"); null from
+/// servers that predate it.
+public sealed record RealtimeTranscription(string Text, JsonElement Data, string? RequestId = null);
+
+public sealed record RealtimeError(string Message, string? RequestId = null);
 
 public sealed record RealtimePartial(string Text, JsonElement Data);
 
@@ -58,7 +62,7 @@ public sealed class RealtimeService
     public event Action? RecordingCanceled;
     public event Action<RealtimeTranscription>? Transcription;
     public event Action<RealtimePartial>? Partial;
-    public event Action<string>? ServerError;
+    public event Action<RealtimeError>? ServerError;
     public event Action<RealtimeNotification>? Notification;
     public event Action<RealtimeHitlPrompt>? HitlPrompt;
 
@@ -244,6 +248,7 @@ public sealed class RealtimeService
         if (root.ValueKind != JsonValueKind.Object || Str(root, "type") is not { } type) return;
 
         var text = Str(root, "text");
+        var requestId = Str(root, "request_id");
         var data = root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object
             ? d.Clone()
             : default;
@@ -260,8 +265,10 @@ public sealed class RealtimeService
             case "recording_canceled":
                 UiThread.Post(() => RecordingCanceled?.Invoke());
                 break;
-            case "transcription" when text != null:
-                UiThread.Post(() => Transcription?.Invoke(new RealtimeTranscription(text, data)));
+            case "transcription":
+                // An empty text is an answer too: silence, or the server skipping a take it got too
+                // little audio for (data.skipped). Dropping it left the take waiting out its timeout.
+                UiThread.Post(() => Transcription?.Invoke(new RealtimeTranscription(text ?? "", data, requestId)));
                 break;
             case "partial" when text != null:
                 UiThread.Post(() => Partial?.Invoke(new RealtimePartial(text, data)));
@@ -270,7 +277,7 @@ public sealed class RealtimeService
                 var error = Str(root, "message") ?? "Unknown server error";
                 if (AuthErrorMarkers.Any(m => error.Contains(m, StringComparison.OrdinalIgnoreCase)))
                     _ = RecoverFromAuthErrorAsync();
-                UiThread.Post(() => ServerError?.Invoke(error));
+                UiThread.Post(() => ServerError?.Invoke(new RealtimeError(error, requestId)));
                 break;
             case "notification":
                 UiThread.Post(() => Notification?.Invoke(new RealtimeNotification(

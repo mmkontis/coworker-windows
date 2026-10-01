@@ -54,6 +54,7 @@ public sealed partial class TrayPanel : UserControl
         _isLoading = true;
         TranslationToggle.IsOn = settings.TranslationEnabled;
         _isLoading = false;
+        ShowModeButton(ChatModeButton, "Chat", settings.ChatModeEnabled);
         UpdateStatus();
     }
 
@@ -94,6 +95,29 @@ public sealed partial class TrayPanel : UserControl
     }
 
     // MARK: - Quick add
+
+    // Mac modeButton: on reads in the primary colour on a faint fill, off is secondary with no fill.
+    private static void ShowModeButton(Button button, string label, bool on)
+    {
+        var foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[on ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush"];
+        var fill = on ? (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
+                      : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        button.Foreground = foreground;
+        button.Background = fill;
+        button.Resources["ButtonForeground"] = foreground;
+        button.Resources["ButtonBackground"] = fill;
+        ToolTipService.SetToolTip(button, $"Turn {label.ToLowerInvariant()} mode {(on ? "off" : "on")}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, on ? "On" : "Off");
+    }
+
+    // Chat completion: when off, its shortcut does nothing (Mac: the hotkey manager ignores the chat target).
+    private void OnChatModeClick(object sender, RoutedEventArgs e)
+    {
+        var settings = AppSettings.Instance;
+        settings.ChatModeEnabled = !settings.ChatModeEnabled;
+        settings.Save();
+        ShowModeButton(ChatModeButton, "Chat", settings.ChatModeEnabled);
+    }
 
     private void OnQuickAddClick(object sender, RoutedEventArgs e)
     {

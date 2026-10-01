@@ -65,29 +65,27 @@
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1">
-                            <StackPanel Spacing="12">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border CornerRadius="12" Width="40" Height="40"
+                            <!-- Fits the 140 tall grid cell: icon and label share the first row, so the
+                                 value and its helper line are never cut off. -->
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border CornerRadius="10" Width="32" Height="32"
                                             Background="{Binding IconBackground}">
-                                        <FontIcon Glyph="{Binding Icon}" FontSize="18"
+                                        <FontIcon Glyph="{Binding Icon}" FontSize="15"
                                                   Foreground="{Binding IconForeground}"
                                                   HorizontalAlignment="Center"
                                                   VerticalAlignment="Center" />
                                     </Border>
-                                </Grid>
-                                <StackPanel Spacing="4">
                                     <TextBlock Text="{Binding Label}" FontSize="11"
-                                               FontWeight="SemiBold" CharacterSpacing="50"
+                                               FontWeight="SemiBold" CharacterSpacing="50" VerticalAlignment="Center"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{Binding Value}" FontSize="28"
-                                               FontWeight="Bold" Padding="0,0,0,6" />
-                                    <TextBlock Text="{Binding Helper}" FontSize="12"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Value}" FontSize="28" FontWeight="Bold"
+                                               LineHeight="34" LineStackingStrategy="BlockLineHeight" />
+                                    <TextBlock Text="{Binding Helper}" FontSize="12" MaxLines="1"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

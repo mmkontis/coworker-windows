@@ -9,13 +9,23 @@ public static class DeepLinkService
     /// Signs in from a connection link, then raises the window and reports the outcome. UI thread.
     public static async Task HandleAsync(string url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsConnectionLink(uri)) return;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsConnectionLink(uri))
+        {
+            DebugLog.Write($"Deep link ignored: {uri?.Scheme}://{uri?.Host}");
+            return;
+        }
+        DebugLog.Write($"Deep link received: {uri.Scheme}://{uri.Host}");
+
+        // Raise the window now, while Windows still lets us take the foreground; the sign-in request
+        // below can take a second, and any click or key press in the meantime revokes that right.
+        WindowService.Shared.Show();
 
         var query = ParseQuery(uri.Query);
         var token = query.GetValueOrDefault("connect_token") ?? query.GetValueOrDefault("token");
         var email = query.GetValueOrDefault("email");
         if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(email))
         {
+            DebugLog.Write("Deep link: no connect token or email");
             ToastService.Show(ToastKind.Error, null, "Invalid connection link");
             return;
         }
@@ -23,11 +33,13 @@ public static class DeepLinkService
         try
         {
             var connectedEmail = await SessionService.Shared.SignInWithConnectTokenAsync(token, email);
+            DebugLog.Write("Deep link: signed in");
             WindowService.Shared.Show();
             ToastService.Show(ToastKind.Success, null, $"Successfully connected to {connectedEmail}");
         }
         catch (ApiException ex)
         {
+            DebugLog.Write($"Deep link: sign-in failed {ex.Kind} {ex.StatusCode} {ex.ServerMessage ?? ex.Message}");
             WindowService.Shared.Show();
             ToastService.Show(ToastKind.Error, null, $"Failed to connect: {ex.ServerMessage ?? ex.Message}");
         }

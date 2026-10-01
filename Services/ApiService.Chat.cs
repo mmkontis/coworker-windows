@@ -3,8 +3,8 @@ using Coworker.Models;
 
 namespace Coworker.Services;
 
-// Legacy endpoints used by the existing Chat page. Chat is outside the port scope: nothing new
-// belongs here.
+// The chat-completion voice mode, plus the legacy endpoints behind the existing Chat page (typed chat
+// stays outside the port scope).
 public partial class ApiService
 {
     private static readonly ApiRequestOptions ChatStream = new()
@@ -36,6 +36,27 @@ public partial class ApiService
             yield return data;
         }
     }
+
+    private static readonly ApiRequestOptions VoiceChat = new() { Timeout = TimeSpan.FromSeconds(60) };
+
+    /// Chat-completion voice mode (Mac: the chat_mode transcription path): the spoken question in, the
+    /// AI's answer out, for pasting. One message with no history, as on the Mac, and no model: the server
+    /// uses its default chat model. POST /coworker/chat.
+    public async Task<string> VoiceChatAsync(string question, string instructions, CancellationToken ct = default)
+    {
+        var body = new
+        {
+            device_id = GetDeviceId(),
+            request_id = Guid.NewGuid().ToString().ToUpperInvariant(),
+            message = question,
+            context = instructions,
+            enable_functions = false,
+        };
+        var reply = await _api.SendJsonAsync<VoiceChatReply>(HttpMethod.Post, "/coworker/chat", body, VoiceChat, ct);
+        return reply.Response?.Trim() ?? "";
+    }
+
+    private record VoiceChatReply([property: JsonPropertyName("response")] string? Response);
 
     public async Task<List<(string Code, string Name)>> GetChatModels()
     {

@@ -102,7 +102,10 @@ public sealed class SessionService
             if (!string.IsNullOrEmpty(me.Id)) settings.ConnectedUserId = me.Id;
             if (!string.IsNullOrEmpty(me.Email)) settings.UserEmail = me.Email;
             if (me.TestedTypingWpm is > 0) settings.TestedTypingWpm = me.TestedTypingWpm;
+            settings.UserFullName = me.FullName;
+            settings.UserPhotoUrl = me.PhotoUrl;
             settings.Save();
+            Raise(SessionChange.Refreshed);   // the sidebar picks up the name and photo
         }
         catch (ApiException ex)
         {
@@ -239,6 +242,8 @@ public sealed class SessionService
         settings.AccessToken = null;
         settings.UserEmail = null;
         settings.ConnectedUserId = null;
+        settings.UserFullName = null;
+        settings.UserPhotoUrl = null;
         settings.IsConnected = false;
         settings.CompanyId = null;
         settings.SelectedCompanyId = "all";

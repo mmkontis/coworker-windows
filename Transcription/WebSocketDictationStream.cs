@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Coworker.Dictation;
 using Coworker.Helpers;
 using Coworker.Services;
@@ -54,6 +55,7 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
     private bool _detached;
     private bool _canceled;
     private double _budgetMs;
+    private string? _requestId;
     private TaskCompletionSource<FinishResult>? _pending;
     private CancellationTokenSource? _timeout;
 
@@ -110,6 +112,7 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
         if (!IsStreaming) return new FinishResult(FinishKind.Unavailable);
 
         _budgetMs = budgetMs;
+        _requestId = requestId;
         var pending = _pending = new TaskCompletionSource<FinishResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var timeout = _timeout = new CancellationTokenSource();
         using var timeoutRegistration = timeout.Token.Register(() => pending.TrySetResult(new FinishResult(FinishKind.Retry, Trigger: "adaptive_timeout")));
@@ -134,9 +137,6 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
         if (result.Kind == FinishKind.Text) Detach();
         return result;
     }
-
-    public void FallBackToHttp(string trigger) =>
-        _pending?.TrySetResult(new FinishResult(FinishKind.Retry, Trigger: trigger));
 
     public void Cancel(string reason)
     {
@@ -284,14 +284,35 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
         _wake.Release();
     }
 
-    private void OnTranscription(RealtimeTranscription transcription) =>
+    /// Every take listens on the shared socket, and a stacked take can still be waiting for its answer
+    /// while the next one records: a reply naming another take's request is not ours. Untagged replies
+    /// (older servers) are taken as before.
+    private bool IsForAnotherTake(string? requestId) => requestId != null && requestId != _requestId;
+
+    private void OnTranscription(RealtimeTranscription transcription)
+    {
+        if (IsForAnotherTake(transcription.RequestId)) return;
+
+        // The server skipped the take (too little audio reached it over the socket): the full recording
+        // goes over HTTP right away instead of after the adaptive timeout.
+        if (transcription.Text.Length == 0 && transcription.Data.ValueKind == JsonValueKind.Object &&
+            transcription.Data.TryGetProperty("skipped", out var skipped) && skipped.ValueKind == JsonValueKind.True)
+        {
+            DebugLog.Write("Server skipped the streamed take; sending it over HTTP now");
+            _pending?.TrySetResult(new FinishResult(FinishKind.Retry, Trigger: "server_skipped"));
+            return;
+        }
         _pending?.TrySetResult(new FinishResult(FinishKind.Text, Text: transcription.Text));
+    }
 
     private void OnPartial(RealtimePartial partial) =>
         _timeout?.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(10_000, _budgetMs)));
 
-    private void OnServerError(string message)
+    private void OnServerError(RealtimeError error)
     {
+        if (IsForAnotherTake(error.RequestId)) return;
+
+        var message = error.Message;
         DictationTelemetry.Send("coworker.client.websocket.error", "websocket", "error", null, _context,
             transport: "websocket", error: message);
 

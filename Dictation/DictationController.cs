@@ -80,6 +80,10 @@ public sealed class DictationController
     /// Escape may cancel: a take is being recorded or transcribed.
     public bool IsCancelable => State is DictationState.Starting or DictationState.Recording or DictationState.Transcribing;
 
+    /// What the take being recorded, or else the latest one still in flight, is for; the bar's colour
+    /// follows it. Current by the time <see cref="StateChanged"/> fires.
+    public DictationMode Mode { get; private set; }
+
     public event Action<DictationState>? StateChanged;
     public event Action<string>? StatusChanged;
 
@@ -89,7 +93,7 @@ public sealed class DictationController
     // ===== Start =====
 
     /// The shortcut went down: open the microphone and start listening.
-    public void Start()
+    public void Start(DictationMode mode = DictationMode.Dictation)
     {
         if (_take != null) return;   // already starting or recording
 
@@ -109,17 +113,19 @@ public sealed class DictationController
 
         var settings = AppSettings.Instance;
 
-        // A take still waiting for its answer moves to HTTP: the next "start" on the shared socket would
-        // end its session. Without stacking the earlier take is dropped, as before.
-        foreach (var job in _jobs.Where(j => j.Phase == DictationState.Transcribing).ToList())
+        // With stacking, a take still waiting for its answer keeps waiting: the server finished reading
+        // its audio at "stop" and answers it before the new take, tagged with its request id. Moving it to
+        // HTTP here transcribed it twice (once per path), and both answers could be pasted. Without
+        // stacking the earlier take is dropped, as before.
+        if (!settings.StackOverlappingRecordings)
         {
-            if (settings.StackOverlappingRecordings) job.Transcription.Stream?.FallBackToHttp("stacked_new_recording");
-            else CancelJob(job);
+            foreach (var job in _jobs.Where(j => j.Phase == DictationState.Transcribing).ToList())
+                CancelJob(job);
         }
 
         var context = BuildContext(settings);
         var engine = TranscriptionEngines.For(context);
-        var take = _take = new Take(context, engine.OpenStream(context));
+        var take = _take = new Take(context, engine.OpenStream(context), mode);
         _stream = take.Stream;
         _level = 0;
         if (take.Stream != null) take.Stream.Failed += message => OnStreamFailed(take, message);
@@ -201,7 +207,7 @@ public sealed class DictationController
         }
 
         var budget = AdaptiveTimeout.BudgetMs(captured.Duration.TotalMilliseconds, _latency.P95Ms);
-        var job = new Job(new TranscriptionJob(take.Context, captured, take.Stream, budget));
+        var job = new Job(new TranscriptionJob(take.Context, captured, take.Stream, budget), take.Mode);
         _jobs.Add(job);
         Status = "Transcribing...";
         Refresh();
@@ -262,7 +268,19 @@ public sealed class DictationController
             return;
         }
 
-        foreach (var handler in _handlers)
+        if (job.Mode == DictationMode.Chat)
+        {
+            // Chat completion: what was said is a question; its answer is what gets typed. Voice
+            // commands don't apply (Mac: onTranscriptionComplete skips them in chat mode).
+            var answer = await AnswerAsync(job, text);
+            if (answer == null || job.Canceled)
+            {
+                FinishJob(job);
+                return;
+            }
+            text = answer;
+        }
+        else foreach (var handler in _handlers)
         {
             var consumed = await handler.TryHandleAsync(text);
             if (!consumed && !job.Canceled) continue;   // cancelled while the handler decided: nothing is pasted either
@@ -283,6 +301,47 @@ public sealed class DictationController
         Refresh();
         await PasteAsync(text, null, job);
         FinishJob(job);
+    }
+
+    // The AI's answer to the transcript, or null (cancelled, failed or empty, with a toast for the last two).
+    private async Task<string?> AnswerAsync(Job job, string question)
+    {
+        Status = "Waiting for AI response...";
+        var custom = AppSettings.Instance.CustomPrompt;
+        var instructions = string.IsNullOrWhiteSpace(custom)
+            ? "You are a helpful assistant. Provide concise and accurate responses."   // the Mac's default
+            : custom;
+        try
+        {
+            var answer = await ApiService.Shared.VoiceChatAsync(question, instructions, job.Cancellation.Token);
+            if (job.Canceled) return null;
+            if (answer.Length == 0)
+            {
+                Status = "No answer";
+                _output.Toast(ToastKind.Info, "The AI didn't answer. Try again.", 4);
+                return null;
+            }
+            Status = "Chat completion complete";
+            return answer;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (ApiException ex)
+        {
+            DebugLog.Write($"Voice chat failed: {ex.Kind} {ex.StatusCode} {ex.ServerMessage ?? ex.Message}");
+            if (job.Canceled) return null;
+            if (ex.StatusCode == 429)
+            {
+                Status = "Daily limit reached";
+                _output.QuotaExceeded(ex.ServerMessage ?? "Daily limit reached", null, null, $"{ApiConstants.WebBaseUrl}/coworker/pricing");
+                return null;
+            }
+            Status = "AI answer failed";
+            _output.Toast(ToastKind.Error, ex.Kind == ApiErrorKind.Network ? "Network error. Try again." : "Couldn't get an answer. Try again.", 4);
+            return null;
+        }
     }
 
     private void ShowFailure(TranscriptionError error)
@@ -430,12 +489,15 @@ public sealed class DictationController
 
     private void OnFrame(ReadOnlyMemory<byte> pcm) => _stream?.Feed(pcm);
 
-    private void Refresh() =>
+    private void Refresh()
+    {
+        Mode = _take?.Mode ?? _jobs.LastOrDefault(j => j.Phase == DictationState.Transcribing)?.Mode ?? _jobs.LastOrDefault()?.Mode ?? DictationMode.Dictation;
         State = _take is { } take
             ? take.MicrophoneOpen ? DictationState.Recording : DictationState.Starting
             : _jobs.Any(j => j.Phase == DictationState.Transcribing) ? DictationState.Transcribing
             : _jobs.Count > 0 ? DictationState.Pasting
             : DictationState.Idle;
+    }
 
     private static TranscriptionContext BuildContext(AppSettings settings)
     {
@@ -454,13 +516,15 @@ public sealed class DictationController
 
     private sealed class Take
     {
-        public Take(TranscriptionContext context, ITranscriptionStream? stream)
+        public Take(TranscriptionContext context, ITranscriptionStream? stream, DictationMode mode)
         {
             Context = context;
             Stream = stream;
+            Mode = mode;
         }
 
         public TranscriptionContext Context { get; }
+        public DictationMode Mode { get; }
         public ITranscriptionStream? Stream { get; }
         public bool MicrophoneOpen { get; set; }
         public bool Stopping { get; set; }
@@ -469,9 +533,14 @@ public sealed class DictationController
 
     private sealed class Job
     {
-        public Job(TranscriptionJob transcription) => Transcription = transcription;
+        public Job(TranscriptionJob transcription, DictationMode mode)
+        {
+            Transcription = transcription;
+            Mode = mode;
+        }
 
         public TranscriptionJob Transcription { get; }
+        public DictationMode Mode { get; }
         public CancellationTokenSource Cancellation { get; } = new();
         public DictationState Phase { get; set; } = DictationState.Transcribing;
         public bool Canceled { get; set; }

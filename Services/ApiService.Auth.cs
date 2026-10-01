@@ -36,7 +36,9 @@ public partial class ApiService
     public async Task<UserProfile> GetUserMe()
     {
         var dto = await _api.GetAsync<UserProfileDto>("/coworker/user/me", ApiRequestOptions.ViaWebProxy);
-        return new UserProfile(dto.Id ?? "", dto.Email ?? "", dto.DeviceId, dto.TestedTypingWpm);
+        var fullName = string.Join(' ', new[] { dto.FirstName, dto.LastName }.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();
+        return new UserProfile(dto.Id ?? "", dto.Email ?? "", dto.DeviceId, dto.TestedTypingWpm,
+            fullName.Length > 0 ? fullName : null, string.IsNullOrWhiteSpace(dto.ProfilePic) ? null : dto.ProfilePic);
     }
 
     private static ConnectDeviceResult? ToResult(ConnectDeviceResponse dto, string? fallbackEmail)
@@ -62,10 +64,15 @@ public partial class ApiService
         [property: JsonPropertyName("id")] string? Id,
         [property: JsonPropertyName("email")] string? Email,
         [property: JsonPropertyName("device_id")] string? DeviceId,
-        [property: JsonPropertyName("tested_typing_wpm")] int? TestedTypingWpm);
+        [property: JsonPropertyName("tested_typing_wpm")] int? TestedTypingWpm,
+        [property: JsonPropertyName("first_name")] string? FirstName = null,
+        [property: JsonPropertyName("last_name")] string? LastName = null,
+        [property: JsonPropertyName("profile_pic")] string? ProfilePic = null);
 
     public record ConnectDeviceResult(string AccessToken, string UserId, string Email, string? CompanyId = null,
         bool? IsAcademic = null, bool? IsPremium = null);
 
-    public record UserProfile(string Id, string Email, string? DeviceId, int? TestedTypingWpm);
+    /// <param name="PhotoUrl">The Google profile photo saved at sign-up, when there is one.</param>
+    public record UserProfile(string Id, string Email, string? DeviceId, int? TestedTypingWpm,
+        string? FullName = null, string? PhotoUrl = null);
 }

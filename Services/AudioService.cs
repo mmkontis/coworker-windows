@@ -7,8 +7,12 @@ using NAudio.Wave;
 namespace Coworker.Services;
 
 /// <summary>
-/// Microphone capture through WASAPI (Mac: the AVAudioEngine tap in ContentViewModel). The device is
-/// opened when a take starts and closed when it ends; nothing listens in between. Whatever the device
+/// Microphone capture through WASAPI (Mac: the AVAudioEngine tap in ContentViewModel). Audio flows
+/// only while a take runs; nothing listens in between. Setting a stream up is the slow part (about half
+/// a second on a laptop mic array, and speech in that gap was lost), so one is prepared ahead of time
+/// (initialized, not started: Windows does not count it as the microphone being in use) and kept
+/// between takes; starting it then takes a few milliseconds. It is prepared again when the capture
+/// devices change, and any trouble with it falls back to opening the device afresh. Whatever the device
 /// delivers is converted to 16 kHz int16 mono, kept for the WAV upload and streamed out in ~85 ms
 /// frames with a level reading (RMS x 8) per frame.
 /// A Bluetooth default microphone is avoided: opening it switches the headset to its call profile and
@@ -41,6 +45,21 @@ public sealed class AudioService : IAudioCapture
     private readonly short[] _window = new short[WindowSamples];
     private readonly List<(byte[] Frame, float Level)> _emitted = new();
 
+    // NAudio initializes the stream inside StartRecording; calling its initializer early is what lets
+    // a stream be ready without capturing. Null if a later NAudio renames it (then streams are simply
+    // set up on first use and reused after).
+    private static readonly System.Reflection.MethodInfo? InitializeCaptureDevice = typeof(WasapiCapture).GetMethod(
+        "InitializeCaptureDevice", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    private readonly object _prepareGate = new();
+    private Prepared? _prepared;          // a stream ready to start, not capturing
+    private string? _captureDeviceId;     // the device of the stream capturing now
+    private string _captureName = "";
+    private volatile bool _captureFailed; // the device stopped the stream with an error: don't keep it
+    private DeviceWatcher? _watcher;
+
+    private sealed record Prepared(WasapiCapture Capture, string DeviceId, string Name);
+
     private Task<AudioStartError?>? _starting;
     private Task _teardown = Task.CompletedTask;
     private WasapiCapture? _capture;
@@ -55,6 +74,61 @@ public sealed class AudioService : IAudioCapture
     public event Action<ReadOnlyMemory<byte>>? Frame;
 
     public bool IsCapturing => _capture != null || (_starting is { IsCompleted: false });
+
+    /// Readies a stream for the next take in the background (app start; after takes it is kept anyway).
+    public void Prepare()
+    {
+        if (_watcher == null)
+        {
+            try { _watcher = new DeviceWatcher(this); }
+            catch (COMException ex) { DebugLog.Write($"Microphone change notifications unavailable: {ex.Message}"); }
+        }
+        _ = Task.Run(PrepareCore);
+    }
+
+    private void PrepareCore()
+    {
+        lock (_prepareGate)
+        {
+            if (_prepared != null || IsCapturing) return;
+            try
+            {
+                using var enumerator = new MMDeviceEnumerator();
+                var device = Candidates(enumerator).FirstOrDefault();
+                if (device == null) return;
+
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                var capture = CreateCapture(device);
+                InitializeCaptureDevice?.Invoke(capture, null);
+                _prepared = new Prepared(capture, device.ID, SafeName(device));
+                DebugLog.Write($"Microphone ready: '{_prepared.Name}' in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms");
+            }
+            catch (Exception ex) when (ex is COMException or ArgumentException or InvalidOperationException or NotSupportedException
+                                           or System.Reflection.TargetInvocationException)
+            {
+                DebugLog.Write($"Could not prepare the microphone: {(ex as System.Reflection.TargetInvocationException)?.InnerException?.Message ?? ex.Message}");
+            }
+        }
+    }
+
+    /// Drops the prepared stream (the default microphone changed, or a device came or went).
+    private void Unprepare()
+    {
+        var old = TakePrepared();
+        if (old == null) return;
+        try { old.Capture.Dispose(); }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+    }
+
+    private Prepared? TakePrepared()
+    {
+        lock (_prepareGate)
+        {
+            var prepared = _prepared;
+            _prepared = null;
+            return prepared;
+        }
+    }
 
     public Task<AudioStartError?> StartAsync()
     {
@@ -99,6 +173,16 @@ public sealed class AudioService : IAudioCapture
 
         var sawDevice = false;
         using var enumerator = new MMDeviceEnumerator();
+
+        // The prepared stream, if it is for the microphone that would be chosen now.
+        if (TakePrepared() is { } prepared)
+        {
+            var wanted = Candidates(enumerator).FirstOrDefault()?.ID;
+            if (wanted == prepared.DeviceId && TryBegin(prepared)) return null;
+            try { prepared.Capture.Dispose(); }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+        }
+
         foreach (var device in Candidates(enumerator))
         {
             try
@@ -125,6 +209,28 @@ public sealed class AudioService : IAudioCapture
             return false;   // the device reports no usable format (Mac: "Mic unavailable")
         }
 
+        Begin(capture, device.ID, SafeName(device));
+        return true;
+    }
+
+    // Starts a prepared stream; false (nothing started) if the device went away meanwhile.
+    private bool TryBegin(Prepared prepared)
+    {
+        try
+        {
+            Begin(prepared.Capture, prepared.DeviceId, prepared.Name);
+            return true;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        {
+            DebugLog.Write($"Prepared microphone stream could not start ({ex.Message}); opening afresh");
+            return false;
+        }
+    }
+
+    private void Begin(WasapiCapture capture, string deviceId, string name)
+    {
+        var format = capture.WaveFormat;
         lock (_gate)
         {
             _converter = new Pcm16kMonoConverter(format);
@@ -135,18 +241,22 @@ public sealed class AudioService : IAudioCapture
 
         capture.DataAvailable += OnData;
         capture.RecordingStopped += OnRecordingStopped;
+        _captureFailed = false;
         try
         {
             capture.StartRecording();
         }
         catch
         {
+            capture.DataAvailable -= OnData;
+            capture.RecordingStopped -= OnRecordingStopped;
             capture.Dispose();
             throw;
         }
         _capture = capture;
-        DebugLog.Write($"Recording from '{SafeName(device)}' ({format})");
-        return true;
+        _captureDeviceId = deviceId;
+        _captureName = name;
+        DebugLog.Write($"Recording from '{name}' ({format})");
     }
 
     private static WasapiCapture CreateCapture(MMDevice device)
@@ -216,7 +326,11 @@ public sealed class AudioService : IAudioCapture
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
     {
-        if (e.Exception != null) DebugLog.Write($"Recording stopped by the device: {e.Exception.Message}");
+        if (e.Exception != null)
+        {
+            _captureFailed = true;
+            DebugLog.Write($"Recording stopped by the device: {e.Exception.Message}");
+        }
         _stopped?.Set();
     }
 
@@ -232,8 +346,20 @@ public sealed class AudioService : IAudioCapture
 
         capture.DataAvailable -= OnData;
         capture.RecordingStopped -= OnRecordingStopped;
-        try { capture.Dispose(); }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+
+        // A stream that stopped cleanly is ready to start again: keep it for the next take.
+        var keep = !_captureFailed && _captureDeviceId != null;
+        lock (_prepareGate)
+        {
+            if (keep && _prepared == null) _prepared = new Prepared(capture, _captureDeviceId!, _captureName);
+            else keep = false;
+        }
+        if (!keep)
+        {
+            try { capture.Dispose(); }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+        }
+        _captureDeviceId = null;
 
         CapturedAudio? audio = null;
         List<(byte[] Frame, float Level)>? tail = null;
@@ -312,5 +438,35 @@ public sealed class AudioService : IAudioCapture
     {
         try { return device.FriendlyName; }
         catch (COMException) { return "?"; }
+    }
+
+    // A prepared stream belongs to one device: when the capture devices change it is dropped and
+    // prepared again for whatever would be chosen now. Callbacks come on a system thread.
+    private sealed class DeviceWatcher : NAudio.CoreAudioApi.Interfaces.IMMNotificationClient
+    {
+        private readonly AudioService _owner;
+        private readonly MMDeviceEnumerator _enumerator = new();
+
+        public DeviceWatcher(AudioService owner)
+        {
+            _owner = owner;
+            _enumerator.RegisterEndpointNotificationCallback(this);
+        }
+
+        private void Changed()
+        {
+            _owner.Unprepare();
+            _ = Task.Delay(500).ContinueWith(_ => _owner.PrepareCore(), TaskScheduler.Default);
+        }
+
+        public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
+        {
+            if (flow == DataFlow.Capture && role == Role.Console) Changed();
+        }
+
+        public void OnDeviceStateChanged(string deviceId, DeviceState newState) => Changed();
+        public void OnDeviceAdded(string pwstrDeviceId) => Changed();
+        public void OnDeviceRemoved(string deviceId) => Changed();
+        public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
     }
 }

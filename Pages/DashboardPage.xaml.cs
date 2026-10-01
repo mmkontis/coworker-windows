@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Coworker.Models;
 using Coworker.Services;
 
@@ -7,70 +8,93 @@ namespace Coworker.Pages;
 
 public sealed partial class DashboardPage : Page
 {
-    private bool _isRefreshing;
+    private int _rangeDays = AppSettings.Instance.DashboardRangeDays == 30 ? 30 : 7;
+    private int _request;   // newest load; an older one finishing late is ignored
 
     public DashboardPage()
     {
         InitializeComponent();
         LoadActions();
+        UpdateRangeButtons();
         Loaded += (_, _) => FetchMetrics();
     }
 
+    // Words and time saved for the chosen period (only those days are read, not the whole history),
+    // with the dictionary and playbook counts. Skeletons stand in until all of it has arrived.
     private async void FetchMetrics()
     {
-        if (_isRefreshing) return;
-        _isRefreshing = true;
+        var request = ++_request;
+        var days = _rangeDays;
 
-        var settings = AppSettings.Instance;
-        if (string.IsNullOrEmpty(settings.AccessToken))
+        if (string.IsNullOrEmpty(AppSettings.Instance.AccessToken))
         {
-            LoadMetrics(null, 0, "Sign in to see your stats");
-            _isRefreshing = false;
+            ShowMetrics(null, "Sign in to see your stats");
             return;
         }
 
-        LoadMetrics(null, 0, "Loading...");
-
+        ShowMetrics(null);
         try
         {
-            var statsTask = ApiService.Shared.GetDashboardStats();
+            var dailyTask = ApiService.Shared.FetchDailyProductivity(days);
             var playbooksTask = ApiService.Shared.GetPlaybooks();
-            await Task.WhenAll(statsTask, playbooksTask);
+            var dictionaryTask = ApiService.Shared.GetDictionaryEntries();
+            await Task.WhenAll(dailyTask, playbooksTask, dictionaryTask);
+            if (request != _request) return;
 
-            var stats = statsTask.Result;
-            var playbookCount = playbooksTask.Result.Count;
-            DispatcherQueue.TryEnqueue(() => LoadMetrics(stats, playbookCount));
+            var daily = dailyTask.Result;
+            ShowMetrics(new Totals(daily.Sum(p => p.Words), daily.Sum(p => p.TimeSaved),
+                dictionaryTask.Result.Count, playbooksTask.Result.Count));
         }
         catch (Exception ex)
         {
-            LoadMetrics(null, 0, $"Error: {ex.Message}");
-        }
-        finally
-        {
-            _isRefreshing = false;
+            if (request == _request) ShowMetrics(null, $"Couldn't load: {ex.Message}");
         }
     }
 
-    private void LoadMetrics(ApiService.DashboardStats? stats, int playbookCount, string? debugNote = null)
+    private sealed record Totals(int Words, double TimeSaved, int DictionaryCount, int PlaybookCount);
+
+    /// <param name="totals">Null while loading (skeletons) or when <paramref name="problem"/> says why.</param>
+    private void ShowMetrics(Totals? totals, string? problem = null)
     {
-        // Match the macOS app and the web dashboard: show lifetime totals. The server
-        // only exposes all-time + monthly (no weekly), so "this week" was always 0.
-        var totalWords = stats?.TotalWords ?? 0;
-        var totalTimeSaved = stats?.TotalTimeSaved ?? 0;
-        var monthlyWords = stats?.MonthlyWords ?? 0;
-        var dictionaryCount = stats?.DictionaryCount ?? 0;
+        var loading = totals == null && problem == null;
+        var period = _rangeDays == 30 ? "Last 30 days" : "Last 7 days";
+        var wpm = AppSettings.Instance.TestedTypingWpm is > 0 and var tested ? tested : 40;
 
-        var wordsHelper = debugNote ?? $"This month: {monthlyWords:N0}";
-        var timeHelper = "Lifetime saved";
+        MetricViewModel Metric(string icon, string label, string value, string helper, string tag) =>
+            new(icon, label, value, problem ?? helper, tag, loading);
 
-        var metrics = new[]
+        MetricsRepeater.ItemsSource = new[]
         {
-            new MetricViewModel("\uE8F2", "TOTAL WORDS", totalWords.ToString("N0"), wordsHelper, "Analytics"),
-            new MetricViewModel("\uE823", "TIME SAVED", FormatTime(totalTimeSaved), timeHelper, "Analytics"),
-            new MetricViewModel("\uE82D", "DICTIONARY", dictionaryCount.ToString(), "Custom entries", "Dictionary"),
-            new MetricViewModel("\uE8A5", "PLAYBOOKS", playbookCount.ToString(), "Prompt templates", "Playbooks"),
+            Metric("\uE8F2", "WORDS", totals?.Words.ToString("N0") ?? "—", period, "Analytics"),
+            Metric("\uE823", "TIME SAVED", totals != null ? FormatTime(totals.TimeSaved) : "—", $"{period} at {wpm} WPM", "Analytics"),
+            Metric("\uE82D", "DICTIONARY", totals?.DictionaryCount.ToString() ?? "—", "Custom entries", "Dictionary"),
+            Metric("\uE8A5", "PLAYBOOKS", totals?.PlaybookCount.ToString() ?? "—", "Prompt templates", "Playbooks"),
         };
-        MetricsRepeater.ItemsSource = metrics;
+    }
+
+    private void OnRangeClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var days) || days == _rangeDays) return;
+        _rangeDays = days;
+        AppSettings.Instance.DashboardRangeDays = days;
+        AppSettings.Instance.Save();
+        UpdateRangeButtons();
+        FetchMetrics();
+    }
+
+    // The selected period in the accent colour, the other plain (as on the Analytics page).
+    private void UpdateRangeButtons()
+    {
+        var accent = (SolidColorBrush)Application.Current.Resources["CwAccentBrush"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var white = new SolidColorBrush(Microsoft.UI.Colors.White);
+        var secondary = (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        foreach (var (button, days) in new[] { (Range7D, 7), (Range30D, 30) })
+        {
+            var selected = days == _rangeDays;
+            button.Background = selected ? accent : clear;
+            button.Foreground = selected ? white : secondary;
+        }
     }
 
     private void LoadActions()
@@ -126,5 +150,9 @@ public sealed partial class DashboardPage : Page
     }
 }
 
-public record MetricViewModel(string Icon, string Label, string Value, string Helper, string? Tag = null);
+public record MetricViewModel(string Icon, string Label, string Value, string Helper, string? Tag = null, bool Loading = false)
+{
+    public Visibility ValueVisibility => Loading ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility SkeletonVisibility => Loading ? Visibility.Visible : Visibility.Collapsed;
+}
 public record ActionViewModel(string Icon, string Title, string Description, string Tag);

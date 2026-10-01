@@ -43,6 +43,9 @@ public interface IHotkeyPlatform
 ///
 /// A modifier-only shortcut ("Ctrl+Shift") starts once exactly those modifiers have been held for
 /// <see cref="DebounceMs"/> with no other key down, so chords such as Ctrl+Shift+T never start a take.
+/// A single modifier ("Ctrl") waits <see cref="SingleModifierDebounceMs"/>, and a key pressed within
+/// <see cref="ChordWindowMs"/> of the start turns the take back into the chord it was (a slow Ctrl+C):
+/// the take is dropped and the key goes through.
 /// It ends when a required modifier is released, judged after <see cref="ResolutionMs"/> so a stray
 /// extra modifier cannot cut a take short. A key shortcut ("Ctrl+Shift+D") starts on the key going down
 /// with exactly those modifiers and ends when the key is released; its key events are swallowed.
@@ -51,6 +54,8 @@ public interface IHotkeyPlatform
 public sealed class HotkeyStateMachine
 {
     public const int DebounceMs = 130;
+    public const int SingleModifierDebounceMs = 250;
+    public const int ChordWindowMs = 1000;
     public const int ResolutionMs = 160;
     public const int PollMs = 60;
 
@@ -69,6 +74,7 @@ public sealed class HotkeyStateMachine
     private bool _debouncing;
     private bool _resolving;
     private int _pollMisses;
+    private long _activatedAt;
 
     public HotkeyStateMachine(IHotkeyPlatform platform, Action<HotkeyAction> raise, Func<bool> cancelArmed)
     {
@@ -135,7 +141,15 @@ public sealed class HotkeyStateMachine
         if (_shortcut.IsModifierOnly)
         {
             if (isModifier) OnModifierChanged();
-            else if (isDown) CancelDebounce();   // a real key: this is a chord, not a hold
+            else if (isDown)
+            {
+                CancelDebounce();   // a real key: this is a chord, not a hold
+                if (_active == Active.ModifierOnly && !isRepeat && Environment.TickCount64 - _activatedAt < ChordWindowMs)
+                {
+                    Deactivate();
+                    _raise(HotkeyAction.Cancel);
+                }
+            }
             return false;
         }
 
@@ -185,7 +199,8 @@ public sealed class HotkeyStateMachine
         {
             if (_debouncing) return;
             _debouncing = true;
-            _platform.StartTimer(HotkeyTimer.Debounce, DebounceMs);
+            var single = System.Numerics.BitOperations.PopCount((uint)_shortcut.Modifiers) == 1;
+            _platform.StartTimer(HotkeyTimer.Debounce, single ? SingleModifierDebounceMs : DebounceMs);
         }
         else
         {
@@ -229,6 +244,7 @@ public sealed class HotkeyStateMachine
     {
         _active = kind;
         _pollMisses = 0;
+        _activatedAt = Environment.TickCount64;
         if (_shortcut.Modifiers.HasFlag(ShortcutModifiers.Win)) WinKeyUsed = true;
         _platform.StartTimer(HotkeyTimer.Poll, PollMs);
         _raise(HotkeyAction.Start);

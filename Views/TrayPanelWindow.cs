@@ -128,11 +128,16 @@ internal sealed class TrayPanelWindow : FloatingWindow
     }
 
     // The translation row changes the height: keep the edge next to the taskbar where it is.
+    // The height comes from what the panel needs, not from its arranged size: that follows the window,
+    // and the window's client area can come out a pixel short of what was asked, so sizing the window
+    // from it shrank the panel a little on every pass until it collapsed.
     private void OnPanelSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!IsOpen) return;
 
-        var height = (int)Math.Round(e.NewSize.Height * _scale);
+        _panel.Measure(new Windows.Foundation.Size(_bounds.Width / _scale, double.PositiveInfinity));
+        var height = (int)Math.Round(_panel.DesiredSize.Height * _scale);
+        if (Math.Abs(height - _bounds.Height) <= 1) return;
         var y = _anchoredToBottom ? _bounds.Y + _bounds.Height - height : _bounds.Y;
         _bounds = new RectInt32(_bounds.X, y, _bounds.Width, height);
         Place(_bounds, _scale);

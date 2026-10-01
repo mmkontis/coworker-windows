@@ -101,9 +101,6 @@ public interface ITranscriptionStream
 
     /// Drops the take on the server side and stops listening.
     void Cancel(string reason);
-
-    /// A newer take started: answer this one over HTTP instead of waiting for the shared connection.
-    void FallBackToHttp(string trigger);
 }
 
 /// A way to turn a recorded take into text. The first engine in <see cref="TranscriptionEngines"/> that

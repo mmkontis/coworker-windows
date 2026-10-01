@@ -1,3 +1,5 @@
+using Coworker.Helpers;
+using Coworker.Services;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -11,8 +13,11 @@ namespace Coworker.Settings;
 
 /// <summary>
 /// The shortcut chip of Settings: shows the current combination in monospace; a click starts
-/// recording ("Press keys..." in blue), the next modifier + key combination is taken, Esc or
-/// focus loss cancels (Mac: VoiceHotkeyRecorderView / HotkeyRecorderView).
+/// recording ("Press keys..." in blue). A modifier + key combination is taken as soon as the key goes
+/// down; with <see cref="AllowModifierOnly"/>, holding modifiers alone and letting go records the hold
+/// ("Ctrl", "Ctrl+Shift"). A combination that can't work (no modifier, or one every app owns such as
+/// Ctrl+A) is explained in the chip and recording carries on. Esc or focus loss cancels
+/// (Mac: VoiceHotkeyRecorderView / HotkeyRecorderView).
 /// </summary>
 public sealed class ShortcutRecorder : Button
 {
@@ -25,6 +30,8 @@ public sealed class ShortcutRecorder : Button
 
     private string _shortcut = "";
     private bool _recording;
+    private ShortcutModifiers _peak;   // the most modifiers held together while recording
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _hintTimer;
 
     public ShortcutRecorder()
     {
@@ -39,7 +46,7 @@ public sealed class ShortcutRecorder : Button
 
         Click += (_, _) => SetRecording(!_recording);
         PreviewKeyDown += OnPreviewKeyDown;
-        PreviewKeyUp += (_, e) => e.Handled = _recording;
+        PreviewKeyUp += OnPreviewKeyUp;
         LostFocus += (_, _) => SetRecording(false);
         Unloaded += (_, _) => SetRecording(false);
         ActualThemeChanged += (_, _) => UpdateVisual();
@@ -50,8 +57,12 @@ public sealed class ShortcutRecorder : Button
     /// stand down: a global shortcut would otherwise fire instead of being recorded.
     public static event Action<bool>? RecordingChanged;
 
-    /// The user recorded a new combination ("Ctrl+Shift+D").
+    /// The user recorded a new combination ("Ctrl+Shift+D", or "Ctrl+Shift" for a hold).
     public event Action<string>? ShortcutRecorded;
+
+    /// Whether a hold of modifiers alone may be recorded. The dictation shortcut can be one; a shortcut
+    /// registered with RegisterHotKey (the clipboard's) needs a key.
+    public bool AllowModifierOnly { get; set; }
 
     public string Shortcut
     {
@@ -67,13 +78,16 @@ public sealed class ShortcutRecorder : Button
     {
         if (_recording == recording) return;
         _recording = recording;
+        _peak = ShortcutModifiers.None;
+        _hintTimer?.Stop();
         UpdateVisual();
         RecordingChanged?.Invoke(recording);
     }
 
     private void UpdateVisual()
     {
-        _label.Text = _recording ? "Press keys..." : _shortcut.Length > 0 ? _shortcut : "Click to set";
+        _label.Text = _recording ? (AllowModifierOnly ? "Press keys or hold modifiers..." : "Press keys...")
+            : _shortcut.Length > 0 ? _shortcut : "Click to set";
         AutomationProperties.SetHelpText(this, _recording ? "Recording" : _shortcut);
 
         var accent = (Brush)Application.Current.Resources["CwAccentBrush"];
@@ -101,47 +115,76 @@ public sealed class ShortcutRecorder : Button
             return;
         }
 
-        if (KeyName(e.Key) is not { } key) return;
+        var held = HeldModifiers();
+        _peak |= held;
+        var vk = (uint)e.Key;
+        if (HotkeyShortcut.IsModifierKey(vk)) return;
+        if (HotkeyShortcut.KeyName(vk) == null) return;   // a key a shortcut can't use (media keys and the like)
 
-        var parts = new List<string>();
-        if (IsDown(VirtualKey.Control)) parts.Add("Ctrl");
-        if (IsDown(VirtualKey.Shift)) parts.Add("Shift");
-        if (IsDown(VirtualKey.Menu)) parts.Add("Alt");
-        if (IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows)) parts.Add("Win");
+        var candidate = new HotkeyShortcut(held, vk);
+        if (held == ShortcutModifiers.None)
+        {
+            ShowHint("Add Ctrl, Alt, Shift or Win");
+            return;
+        }
+        if (!candidate.IsValid)
+        {
+            ShowHint($"{candidate} is used by every app");
+            return;
+        }
+        Commit(candidate.ToString());
+    }
 
-        // A shortcut needs at least one modifier; a bare key is swallowed and recording continues.
-        if (parts.Count == 0) return;
+    // Letting go of the modifiers without pressing a key records the hold itself.
+    private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        if (!_recording) return;
+        e.Handled = true;
+        if (!AllowModifierOnly || !HotkeyShortcut.IsModifierKey((uint)e.Key)) return;
+        if (HeldModifiers() != ShortcutModifiers.None || _peak == ShortcutModifiers.None) return;
 
-        parts.Add(key);
-        _shortcut = string.Join("+", parts);
+        Commit(new HotkeyShortcut(_peak, 0).ToString());
+    }
+
+    private void Commit(string shortcut)
+    {
+        _shortcut = shortcut;
         SetRecording(false);
         ShortcutRecorded?.Invoke(_shortcut);
     }
 
+    /// Shows a short note in the chip for two seconds (a host refusing a shortcut, say), then the shortcut again.
+    public void ShowMessage(string text) => ShowHint(text);
+
+    // Says why a combination was not taken, then goes back to listening.
+    private void ShowHint(string text)
+    {
+        _peak = ShortcutModifiers.None;
+        _label.Text = text;
+        _hintTimer ??= CreateHintTimer();
+        _hintTimer.Stop();
+        _hintTimer.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateHintTimer()
+    {
+        var timer = UiThread.Queue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => UpdateVisual();
+        return timer;
+    }
+
+    private static ShortcutModifiers HeldModifiers()
+    {
+        var mask = ShortcutModifiers.None;
+        if (IsDown(VirtualKey.Control)) mask |= ShortcutModifiers.Ctrl;
+        if (IsDown(VirtualKey.Shift)) mask |= ShortcutModifiers.Shift;
+        if (IsDown(VirtualKey.Menu)) mask |= ShortcutModifiers.Alt;
+        if (IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows)) mask |= ShortcutModifiers.Win;
+        return mask;
+    }
+
     private static bool IsDown(VirtualKey key) =>
         InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
-
-    /// The names GlobalHotkeyService.ParseShortcut understands; any other key (punctuation, media
-    /// keys) is ignored because it would parse as "no key" and turn the shortcut modifier-only.
-    private static string? KeyName(VirtualKey key) => key switch
-    {
-        >= VirtualKey.A and <= VirtualKey.Z => key.ToString(),
-        >= VirtualKey.Number0 and <= VirtualKey.Number9 => ((int)key - (int)VirtualKey.Number0).ToString(),
-        >= VirtualKey.F1 and <= VirtualKey.F12 => key.ToString(),
-        VirtualKey.Space => "Space",
-        VirtualKey.Enter => "Enter",
-        VirtualKey.Tab => "Tab",
-        VirtualKey.Back => "Backspace",
-        VirtualKey.Delete => "Del",
-        VirtualKey.Left => "Left",
-        VirtualKey.Right => "Right",
-        VirtualKey.Up => "Up",
-        VirtualKey.Down => "Down",
-        VirtualKey.Home => "Home",
-        VirtualKey.End => "End",
-        VirtualKey.PageUp => "PgUp",
-        VirtualKey.PageDown => "PgDn",
-        VirtualKey.Insert => "Ins",
-        _ => null,
-    };
 }

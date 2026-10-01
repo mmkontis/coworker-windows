@@ -13,7 +13,7 @@ namespace Coworker.Services;
 /// </summary>
 public static class SettingsStore
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     private const int DebounceMs = 250;
 
@@ -143,6 +143,21 @@ public static class SettingsStore
                 Migrate(settings, fileVersion);
                 needsSave = true;
             }
+
+            if (!HotkeyShortcut.TryParse(settings.ChatShortcut, out var chat) || !chat.IsValid)
+            {
+                settings.ChatShortcut = AppSettings.DefaultChatShortcut;
+                needsSave = true;
+            }
+
+            // A dictation shortcut that can never start a take (Ctrl+A and the like, saved by an older
+            // recorder) would show in the app while the default quietly does the work: show the truth.
+            if (!HotkeyShortcut.TryParse(settings.DictationShortcut, out var dictation) || !dictation.IsValid)
+            {
+                DebugLog.Write($"SettingsStore: dictation shortcut '{settings.DictationShortcut}' can't be used, reset to the default");
+                settings.DictationShortcut = AppSettings.DefaultDictationShortcut;
+                needsSave = true;
+            }
             settings.SchemaVersion = Math.Max(fileVersion, CurrentSchemaVersion);
             return settings;
         }
@@ -155,6 +170,14 @@ public static class SettingsStore
 
     private static void Migrate(AppSettings settings, int fromVersion)
     {
+        if (fromVersion < 2)
+        {
+            // Chat's old default never did anything on Windows (there was no chat-completion voice mode)
+            // and trips over the Ctrl+Shift dictation hold.
+            if (string.Equals(settings.ChatShortcut, "Ctrl+Shift+C", StringComparison.OrdinalIgnoreCase))
+                settings.ChatShortcut = AppSettings.DefaultChatShortcut;
+        }
+
         if (fromVersion < 1)
         {
             // An install that predates the first-run onboarding has been set up already.

@@ -17,9 +17,18 @@
                     <TextBlock Text="Welcome back" FontSize="14"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
-                <Button Grid.Column="1" Click="OnRefresh" VerticalAlignment="Top">
-                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                    <!-- The period for words and time saved; the choice is remembered. -->
+                    <Button x:Name="Range7D" Content="7D" Tag="7" Click="OnRangeClick"
+                            CornerRadius="8" Padding="12,6" FontSize="12" FontWeight="SemiBold"
+                            AutomationProperties.Name="Last 7 days" />
+                    <Button x:Name="Range30D" Content="30D" Tag="30" Click="OnRangeClick"
+                            CornerRadius="8" Padding="12,6" FontSize="12" FontWeight="SemiBold"
+                            AutomationProperties.Name="Last 30 days" />
+                    <Button Click="OnRefresh" Margin="8,0,0,0" AutomationProperties.Name="Refresh">
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                    </Button>
+                </StackPanel>
             </Grid>
 
             <!-- Stats Grid -->
@@ -38,29 +47,37 @@
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1">
-                            <StackPanel Spacing="16">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border CornerRadius="12" Width="40" Height="40"
+                            <!-- Icon and label share a row so the value and its helper line fit the cell.
+                                 While loading, soft bars stand where the text will be (never a 0). -->
+                            <StackPanel Spacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border CornerRadius="10" Width="32" Height="32"
                                             Background="#192473F2">
-                                        <FontIcon Glyph="{Binding Icon}" FontSize="18"
+                                        <FontIcon Glyph="{Binding Icon}" FontSize="15"
                                                   Foreground="{StaticResource CwAccentBrush}"
                                                   HorizontalAlignment="Center"
                                                   VerticalAlignment="Center" />
                                     </Border>
-                                </Grid>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="{Binding Label}" FontSize="11"
+                                    <TextBlock Text="{Binding Label}" FontSize="11" VerticalAlignment="Center"
                                                FontWeight="SemiBold" CharacterSpacing="50"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{Binding Value}" FontSize="28"
-                                               FontWeight="Bold" Padding="0,0,0,6" />
-                                    <TextBlock Text="{Binding Helper}" FontSize="12"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <Grid Height="34">
+                                        <TextBlock Text="{Binding Value}" FontSize="28" FontWeight="Bold"
+                                                   LineHeight="34" LineStackingStrategy="BlockLineHeight"
+                                                   Visibility="{Binding ValueVisibility}" />
+                                        <controls:SkeletonBlock Width="112" Height="24" VerticalAlignment="Center"
+                                                                Visibility="{Binding SkeletonVisibility}" />
+                                    </Grid>
+                                    <Grid Height="16">
+                                        <TextBlock Text="{Binding Helper}" FontSize="12" MaxLines="1"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Visibility="{Binding ValueVisibility}" />
+                                        <controls:SkeletonBlock Width="76" Height="10" CornerRadius="5" VerticalAlignment="Center"
+                                                                Visibility="{Binding SkeletonVisibility}" />
+                                    </Grid>
                                 </StackPanel>
                             </StackPanel>
                         </controls:HandButton>

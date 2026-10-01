@@ -78,7 +78,18 @@
                 </Button>
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,0,0,12">
+            <!-- Mac QuickSettingsView: the mode buttons on the left, the quick-add buttons on the right. -->
+            <Grid Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left">
+                <Button x:Name="ChatModeButton" Style="{StaticResource PopoverRowButtonStyle}" Height="28" Padding="10,0" CornerRadius="7"
+                        Click="OnChatModeClick" AutomationProperties.Name="Chat mode" AutomationProperties.AutomationId="tray-chat-mode">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE8BD;" FontSize="11" />
+                        <TextBlock Text="Chat" FontSize="11" FontWeight="Medium" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                 <Button x:Name="DictionaryButton" Style="{StaticResource PopoverRowButtonStyle}" Width="27" Height="28" CornerRadius="6"
                         Click="OnQuickAddClick" ToolTipService.ToolTip="Add to dictionary"
                         AutomationProperties.Name="Add to dictionary" AutomationProperties.AutomationId="tray-add-dictionary">
@@ -90,6 +101,7 @@
                     <FontIcon Glyph="&#xE765;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Button>
             </StackPanel>
+            </Grid>
 
             <StackPanel Spacing="12">
                 <Border Height="1" Opacity="0.4" Background="{ThemeResource PopoverStroke}" />

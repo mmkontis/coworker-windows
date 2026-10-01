@@ -30,6 +30,10 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        // Errors nobody caught (a XAML failure while building a page, say) would otherwise leave no trace.
+        UnhandledException += (_, e) => DebugLog.Write($"Unhandled exception: {e.Exception}");
+        if (Environment.GetEnvironmentVariable("COWORKER_TRACE_EXCEPTIONS") == "1")
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) => DebugLog.Write($"First-chance: {e.Exception.GetType().Name}: {e.Exception.Message}");
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -40,6 +44,7 @@ public partial class App : Application
         var link = commandLine.FirstOrDefault(IsDeepLink);
 
         _mutex = new System.Threading.Mutex(true, "CoworkerWindowsApp" + InstanceSuffix, out bool isNew);
+        if (link != null) DebugLog.Write($"Launched with a link (first instance: {isNew})");
         if (!isNew && commandLine.Contains(RestartedArgument) && WaitForPreviousInstance(_mutex)) isNew = true;
         if (!isNew)
         {
@@ -189,6 +194,12 @@ public partial class App : Application
         {
             using var client = new System.IO.Pipes.NamedPipeClientStream(".", PipeName, System.IO.Pipes.PipeDirection.Out);
             client.Connect(2000);
+
+            // Only this process, just launched by the browser or the user, may take the foreground. Hand
+            // that right to the running instance, or its window can't come to the front for the link.
+            if (GetNamedPipeServerProcessId(client.SafePipeHandle, out var serverProcessId))
+                AllowSetForegroundWindow(serverProcessId);
+
             using var writer = new StreamWriter(client);
             writer.WriteLine(message);
             writer.Flush();
@@ -198,4 +209,10 @@ public partial class App : Application
             DebugLog.Write($"Could not reach the running instance ({ex.Message})");
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint serverProcessId);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool AllowSetForegroundWindow(uint processId);
 }

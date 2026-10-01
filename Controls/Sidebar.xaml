@@ -63,7 +63,7 @@
                 <StackPanel x:Name="NavHost" Spacing="8" Padding="0,4" />
             </ScrollViewer>
 
-            <!-- Classic design: the keyboard shortcut card. -->
+            <!-- The shortcut card, above the account row. -->
             <Border x:Name="HotkeyHost" Grid.Row="3" Margin="12,0,12,8" Visibility="Collapsed" />
 
             <StackPanel Grid.Row="4">
@@ -82,6 +82,13 @@
                             <Ellipse Fill="{StaticResource AvatarGradientBrush}" />
                             <TextBlock x:Name="AvatarInitial" FontSize="13" FontWeight="SemiBold" Foreground="White"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <!-- The Google photo covers the initial once it has loaded. -->
+                            <Ellipse x:Name="AvatarPhoto" Visibility="Collapsed">
+                                <Ellipse.Fill>
+                                    <ImageBrush x:Name="AvatarPhotoBrush" Stretch="UniformToFill"
+                                                ImageOpened="OnAvatarPhotoOpened" ImageFailed="OnAvatarPhotoFailed" />
+                                </Ellipse.Fill>
+                            </Ellipse>
                         </Grid>
 
                         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">

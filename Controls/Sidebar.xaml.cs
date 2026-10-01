@@ -139,8 +139,9 @@ public sealed partial class Sidebar : UserControl
         NavHost.Children.Clear();
 
         WorkspaceButton.Visibility = _design == WorkspaceDesign.Dropdown ? Visibility.Visible : Visibility.Collapsed;
-        HotkeyHost.Visibility = _design == WorkspaceDesign.Classic ? Visibility.Visible : Visibility.Collapsed;
-        if (_design == WorkspaceDesign.Classic && HotkeyHost.Child == null) HotkeyHost.Child = new SidebarHotkeyCard();
+        // The shortcut card sits above the account row in every design.
+        HotkeyHost.Visibility = Visibility.Visible;
+        HotkeyHost.Child ??= new SidebarHotkeyCard();
 
         switch (_design)
         {
@@ -375,9 +376,42 @@ public sealed partial class Sidebar : UserControl
         if (string.IsNullOrEmpty(email)) return;   // signed out: the window shows the sign-in screen instead
 
         AvatarInitial.Text = email[..1].ToUpperInvariant();
-        UserName.Text = SidebarModel.DisplayName(email);
+        UserName.Text = AppSettings.Instance.UserFullName is { Length: > 0 } name ? name : SidebarModel.DisplayName(email);
+        ShowAvatarPhoto(AppSettings.Instance.UserPhotoUrl);
         // The Mac lists the internal tabs behind "More" only for one account.
         Rebuild();
+    }
+
+    private string? _avatarPhotoUrl;
+
+    // Loads the account photo into the avatar circle; the initial stays underneath until it arrives,
+    // and stays for good when there is no photo or it can't be fetched.
+    private void ShowAvatarPhoto(string? url)
+    {
+        if (url == _avatarPhotoUrl) return;
+        _avatarPhotoUrl = url;
+        AvatarPhoto.Visibility = Visibility.Collapsed;
+        if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            AvatarPhotoBrush.ImageSource = null;
+            return;
+        }
+
+        // Decoded at the circle's pixel size on this display: sharp, and no full-size photo kept in memory.
+        var scale = XamlRoot?.RasterizationScale ?? 1.0;
+        AvatarPhotoBrush.ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(uri)
+        {
+            DecodePixelWidth = (int)Math.Ceiling(32 * Math.Max(scale, 2)),
+            DecodePixelType = Microsoft.UI.Xaml.Media.Imaging.DecodePixelType.Physical,
+        };
+    }
+
+    private void OnAvatarPhotoOpened(object sender, RoutedEventArgs e) => AvatarPhoto.Visibility = Visibility.Visible;
+
+    private void OnAvatarPhotoFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        DebugLog.Write($"Avatar photo could not be loaded ({e.ErrorMessage})");
+        AvatarPhoto.Visibility = Visibility.Collapsed;
     }
 
     private void OnUserClick(object sender, RoutedEventArgs e)

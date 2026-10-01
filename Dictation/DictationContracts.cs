@@ -18,6 +18,16 @@ public enum DictationState
     Pasting,
 }
 
+/// What a take is for: typing the words, or asking the AI and typing its answer (Mac: RecordingMode
+/// transcription / chatCompletion).
+public enum DictationMode
+{
+    Dictation,
+
+    /// Chat completion: the transcript goes to the AI and its answer is pasted instead.
+    Chat,
+}
+
 /// Something that consumes a transcript before it is pasted (a voice command that ran, for example).
 /// Handlers are asked in registration order, one at a time, on the UI thread; the first to return true
 /// consumes the text and nothing is pasted. A handler may take a moment to decide (the bar keeps spinning).

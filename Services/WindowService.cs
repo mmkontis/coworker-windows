@@ -88,7 +88,25 @@ public sealed class WindowService
         if (_appWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Minimized)
             presenter.Restore();
         _window.Activate();
-        NativeMethods.SetForegroundWindow(Hwnd);
+        if (NativeMethods.SetForegroundWindow(Hwnd) && NativeMethods.GetForegroundWindow() == Hwnd) return;
+
+        // Windows refuses the foreground to an app the user isn't using (a sign-in link arriving from
+        // the browser, say). Sharing the input state of the app in front for a moment lifts that.
+        var foreground = NativeMethods.GetForegroundWindow();
+        var foregroundThread = NativeMethods.GetWindowThreadProcessId(foreground, out _);
+        var thisThread = NativeMethods.GetCurrentThreadId();
+        var attached = foregroundThread != 0 && foregroundThread != thisThread &&
+                       NativeMethods.AttachThreadInput(thisThread, foregroundThread, true);
+        try
+        {
+            NativeMethods.BringWindowToTop(Hwnd);
+            NativeMethods.SetForegroundWindow(Hwnd);
+        }
+        finally
+        {
+            if (attached) NativeMethods.AttachThreadInput(thisThread, foregroundThread, false);
+        }
+        DebugLog.Write($"Window raise: foreground is main window = {NativeMethods.GetForegroundWindow() == Hwnd}");
     }
 
     /// Hides the window (and its taskbar button); the app keeps running in the tray.

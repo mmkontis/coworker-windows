@@ -33,11 +33,12 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- Mac OnboardingView: a 900x700 panel on the sign-in gradient (here it fills a smaller window).
-         The progress dots sit 24 above the current step and the pair is centred, as on the Mac. -->
-    <Grid Background="{StaticResource CwDeepBrush}">
-        <Grid MaxWidth="900" MaxHeight="700" Background="{StaticResource SidebarGradientBrush}">
-            <Image Source="ms-appx:///Assets/sidebar-background.png" Stretch="UniformToFill" IsHitTestVisible="False" />
+    <!-- Mac OnboardingView: the sign-in gradient and background image fill the window (the Mac window is
+         exactly the 900x700 panel, so there is no frame around it). The progress dots sit 24 above the
+         current step and the pair is centred, as on the Mac. -->
+    <Grid Background="{StaticResource SidebarGradientBrush}">
+            <Image Source="ms-appx:///Assets/sidebar-background.png" Stretch="UniformToFill"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
 
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel x:Name="Dots" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,24,0,0"
@@ -129,6 +130,5 @@
                     </StackPanel>
                 </Grid>
             </StackPanel>
-        </Grid>
     </Grid>
 </UserControl>

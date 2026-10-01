@@ -100,6 +100,27 @@ internal static class BarNative
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromPoint(Coworker.Helpers.NativeMethods.POINT pt, uint flags);
 
+    public const uint PM_REMOVE = 0x1;
+    private const uint QS_ALLINPUT = 0x04FF;
+
+    [DllImport("user32.dll")]
+    public static extern bool PeekMessage(out Coworker.Helpers.InputNative.MSG msg, IntPtr hwnd, uint filterMin, uint filterMax, uint remove);
+
+    [DllImport("user32.dll")]
+    private static extern uint MsgWaitForMultipleObjects(uint count, IntPtr[]? handles, bool waitAll, uint milliseconds, uint wakeMask);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
+    /// Blocks until the compositor's next frame, so each animation frame lands on a display refresh. When DWM
+    /// can't say (a locked session, a remote desktop), waits ~16 ms instead, waking early for new messages.
+    public static void WaitForNextFrame()
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (DwmFlush() == 0 && System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds >= 2) return;
+        MsgWaitForMultipleObjects(0, null, false, 16, QS_ALLINPUT);
+    }
+
     /// A top-down 32-bit BGRA surface of the given size, selected into a memory DC. The caller owns all three handles.
     public static (IntPtr Dc, IntPtr Bitmap, IntPtr Bits) CreateSurface(int width, int height)
     {
