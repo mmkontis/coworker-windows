@@ -382,6 +382,16 @@ public sealed class DictationController
         var source = job?.Transcription ?? queuedJob!;
         var result = await _paster.PasteAsync(text, destination);
 
+        if (result.Outcome == PasteOutcome.Deferred)
+        {
+            // The shortcut was pressed again while this text was on its way in: it waits for that take,
+            // ahead of anything held later, instead of being left on the clipboard.
+            DebugLog.Write($"A take started mid-paste: holding {text.Length} characters until it ends");
+            _queuedPastes.Insert(0, (text, destination ?? _paster.CaptureDestination(), source));
+            DrainQueuedPastes();   // the take may already have ended
+            return;
+        }
+
         if (job?.ResponseReceivedAt is { } received)
         {
             DictationTelemetry.SendPaste(source, (DateTime.UtcNow - received).TotalMilliseconds, result.TargetApp, text.Length, result.Method, result.AutoSubmitted);

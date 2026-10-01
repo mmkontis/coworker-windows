@@ -110,8 +110,8 @@ public sealed class PasteEngine : IDictationPaster
     private PasteResult PasteWithKeyboard(string text, FocusTarget target, bool restoreFocus, bool autoSubmit, bool retried)
     {
         var app = target.App.DisplayName;
-        if (!_allowsKeyboard()) return ClipboardOnly(app, "clipboard_only");
-        if (restoreFocus && !RestoreFocus(target)) return ClipboardOnly(app, "clipboard_only");
+        if (!_allowsKeyboard()) return Deferred(app);
+        if (restoreFocus && !RestoreFocus(target)) return _allowsKeyboard() ? ClipboardOnly(app, "clipboard_only") : Deferred(app);
 
         // Something copied since the first attempt must not be pasted instead.
         if (retried && ClipboardWriter.GetText() != text) ClipboardWriter.SetText(text);
@@ -120,7 +120,8 @@ public sealed class PasteEngine : IDictationPaster
         var receipt = PredictReceipt(target, text);
         if (!IsFocused(target)) return ClipboardOnly(app, "clipboard_only");
         WaitForModifiersReleased();
-        if (!_allowsKeyboard() || !SendPaste(target)) return ClipboardOnly(app, "clipboard_only");
+        if (!_allowsKeyboard()) return Deferred(app);
+        if (!SendPaste(target)) return ClipboardOnly(app, "clipboard_only");
 
         var method = retried ? "ctrl_v_retry" : "ctrl_v_focused";
         switch (WaitForReceipt(target, receipt))
@@ -150,20 +151,24 @@ public sealed class PasteEngine : IDictationPaster
 
     private static PasteResult ClipboardOnly(string? app, string method) => new(PasteOutcome.ClipboardOnly, app, method);
 
+    private static PasteResult Deferred(string? app) => new(PasteOutcome.Deferred, app, "deferred_capture");
+
     // No field this app can recognize has focus. Apps with poor accessibility (custom-drawn interfaces,
     // remote sessions) still take Ctrl+V, so the keys go to whatever is in front, unverified and never
     // followed by Return.
     private PasteResult PasteIntoForeground()
     {
         var front = ForegroundApp.Current();
-        if (front == null || front.IsCoworker || !_allowsKeyboard()) return ClipboardOnly(front?.DisplayName, "clipboard_only");
+        if (!_allowsKeyboard()) return Deferred(front?.DisplayName);
+        if (front == null || front.IsCoworker) return ClipboardOnly(front?.DisplayName, "clipboard_only");
         if (!IsElevatedSelf && ProcessNative.IsElevated(front.ProcessId)) return new PasteResult(PasteOutcome.ElevatedTarget, front.DisplayName, "clipboard_only_elevated");
 
         var className = ProcessNative.ClassNameOf(front.Window);
         if (ClipboardOnlyWindows.Contains(className)) return ClipboardOnly(front.DisplayName, "clipboard_only");
 
         WaitForModifiersReleased();
-        if (!_allowsKeyboard() || !SendPaste(className)) return ClipboardOnly(front.DisplayName, "clipboard_only");
+        if (!_allowsKeyboard()) return Deferred(front.DisplayName);
+        if (!SendPaste(className)) return ClipboardOnly(front.DisplayName, "clipboard_only");
         return new PasteResult(PasteOutcome.Inserted, front.DisplayName, "ctrl_v_unverified");
     }
 

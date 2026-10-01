@@ -42,8 +42,12 @@ public enum PasteOutcome
     /// The text is in the field (possibly followed by Return).
     Inserted,
 
-    /// Not pasted (no usable field, a password field, a take being recorded): the text is on the clipboard.
+    /// Not pasted (no usable field, a password field): the text is on the clipboard.
     ClipboardOnly,
+
+    /// A take started recording before the keys went out (sending them would end it). Nothing was typed;
+    /// the caller pastes the text again once that take ends.
+    Deferred,
 
     /// The target app runs as administrator, so Windows would not let this app send it keys; the text is on the clipboard.
     ElevatedTarget,
