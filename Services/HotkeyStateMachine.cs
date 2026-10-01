@@ -229,7 +229,10 @@ public sealed class HotkeyStateMachine
         var released = _active switch
         {
             Active.ModifierOnly => !_resolving && !StillHeld(RealModifiers()),
-            Active.KeyCombo => !_platform.IsKeyDown(_shortcut.Vk),
+            // The combo's key events are swallowed, so the real state never shows that key down: polling
+            // it ended every take ~120 ms in. Its key-up still reaches the hook; the backstop watches the
+            // modifiers, which pass through.
+            Active.KeyCombo => !StillHeld(RealModifiers()),
             _ => false,
         };
 
