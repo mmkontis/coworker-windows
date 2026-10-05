@@ -29,12 +29,20 @@ public partial class ApiService
             Tier = m.Tier,
             Featured = m.Featured ?? false,
             Icon = m.Icon,
+            ShortName = m.DisplayName,
+            Stop = m.Stop,
+            StopOrder = m.StopOrder,
+            Live = m.Live ?? false,
+            PricePerMinuteUsd = m.PricePerMinuteUsd,
+            IsDefault = m.Default == true,
         }).ToList();
+        ModelCatalogCache.Save(models);
         return new ModelCatalogResult(models, entries.FirstOrDefault(m => m.Default == true)?.Code);
     }
 
-    /// The built-in catalog used while the server cannot be reached (Mac: ModelConstants.availableModels).
-    public List<TranscriptionModel> BuiltInModels() => FallbackTranscriptionModels();
+    /// The last catalog the server sent, from disk; empty until the first successful fetch
+    /// (Mac: ModelConstants.availableModels).
+    public List<TranscriptionModel> BuiltInModels() => ModelCatalogCache.Load();
 
     private record CatalogResponse(
         [property: JsonPropertyName("transcription")] List<CatalogModelDto>? Transcription);
@@ -46,5 +54,10 @@ public partial class ApiService
         [property: JsonPropertyName("tier")] string? Tier,
         [property: JsonPropertyName("icon")] string? Icon,
         [property: JsonPropertyName("featured")] bool? Featured,
-        [property: JsonPropertyName("default")] bool? Default);
+        [property: JsonPropertyName("default")] bool? Default,
+        [property: JsonPropertyName("displayName")] string? DisplayName = null,
+        [property: JsonPropertyName("stop")] string? Stop = null,
+        [property: JsonPropertyName("stopOrder")] int? StopOrder = null,
+        [property: JsonPropertyName("live")] bool? Live = null,
+        [property: JsonPropertyName("pricePerMinuteUsd")] double? PricePerMinuteUsd = null);
 }

@@ -1,3 +1,4 @@
+using Coworker.Controls;
 using Coworker.Models;
 
 namespace Coworker.Services;
@@ -51,14 +52,9 @@ public static class TrayOptions
         ("microsoft/mai-transcribe-2", "Microsoft MAI-Transcribe 2"),
     };
 
-    /// The four stops of the menu's model row (Mac TranscriptionModelCatalog.stops).
-    public static readonly (string Name, string Code)[] ModelStops =
-    {
-        ("Groq", "groq-whisper-v3-turbo"),
-        ("GPT", "gpt-transcribe"),
-        ("Qwen", "nari-qwen3-asr-fast"),
-        ("MAI", "microsoft/mai-transcribe-2"),
-    };
+    /// The stops of the menu's model row, from the server catalog (Mac TranscriptionModelCatalog.stops).
+    public static (string Name, string Code)[] ModelStops =>
+        TranscriptionModelCatalog.Stops.Select(s => (s.Label, s.Code)).ToArray();
 
     /// Models offered by the menu: the server catalog when it has loaded, else the four stops.
     public static IReadOnlyList<(string Code, string Name)> ModelChoices(IReadOnlyList<TranscriptionModel>? server)

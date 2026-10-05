@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Messaging;
+using Coworker.Controls;
 using Coworker.Helpers;
 using Coworker.Models;
 using Microsoft.Win32;
@@ -87,6 +88,7 @@ public sealed class SessionService
 
         StoreSession(result, emailFromLink);
         Raise(SessionChange.SignedIn);
+        _ = TranscriptionModelCatalog.Shared.RefreshAsync();   // hydrate the model list after login (Mac: refreshModelCatalog)
         return AppSettings.Instance.UserEmail ?? "";
     }
 
@@ -106,6 +108,7 @@ public sealed class SessionService
             settings.UserPhotoUrl = me.PhotoUrl;
             settings.Save();
             Raise(SessionChange.Refreshed);   // the sidebar picks up the name and photo
+            _ = TranscriptionModelCatalog.Shared.RefreshAsync();
         }
         catch (ApiException ex)
         {

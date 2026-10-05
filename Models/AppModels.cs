@@ -94,6 +94,17 @@ public class TranscriptionModel
     public string? Tier { get; set; }
     public bool Featured { get; set; }
     public string? Icon { get; set; }
+
+    // Fields below come from GET /coworker/models; the server is the only source of model data.
+    /// Short plain name for pickers; Name can carry emoji and tier wording.
+    public string? ShortName { get; set; }
+    /// Label of this model's stop on the quality slider ("Groq", "GPT", ...); null when not on the slider.
+    public string? Stop { get; set; }
+    public int? StopOrder { get; set; }
+    /// Streams text while the user speaks.
+    public bool Live { get; set; }
+    public double? PricePerMinuteUsd { get; set; }
+    public bool IsDefault { get; set; }
 }
 
 // MARK: - Chat Hub contexts (workspaces + companies)

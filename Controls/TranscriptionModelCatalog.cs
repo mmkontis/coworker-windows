@@ -7,7 +7,7 @@ namespace Coworker.Controls;
 
 /// <summary>
 /// The transcription models shared by Settings and the other model pickers: the server catalog
-/// (GET /coworker/models) with the built-in list as fallback, the four slider stops, the models
+/// (GET /coworker/models) with the last cached response as fallback, the slider stops, the models
 /// the user added from OpenRouter, and how a pick is persisted (Mac: TranscriptionModelCatalog in
 /// TranscriptionModelPicker.swift and fetchModelsFromServer in CoworkerApp.swift). UI thread only.
 /// </summary>
@@ -15,8 +15,12 @@ public sealed class TranscriptionModelCatalog
 {
     public static TranscriptionModelCatalog Shared { get; } = new();
 
-    /// The slider positions, left to right: label and model code.
-    public static IReadOnlyList<(string Label, string Code)> Stops { get; } = new[]
+    /// The slider positions, left to right: label and model code. They come from the catalog the server last
+    /// sent (each model's `stop` and `stopOrder`); only before the catalog has ever loaded (first launch, offline)
+    /// does the slider use <see cref="BootstrapStops"/>, because it needs two or more fixed positions to lay out.
+    public static IReadOnlyList<(string Label, string Code)> Stops => Shared.CurrentStops();
+
+    private static readonly (string Label, string Code)[] BootstrapStops =
     {
         ("Groq", "groq-whisper-v3-turbo"),
         ("GPT", "gpt-transcribe"),
@@ -24,7 +28,19 @@ public sealed class TranscriptionModelCatalog
         ("MAI", "microsoft/mai-transcribe-2"),
     };
 
-    private const string QwenStandard = "nari-qwen3-asr";
+    /// The model the personal OpenRouter key runs, which a stale server catalog must not hide.
+    private const string PersonalOpenRouterModel = "microsoft/mai-transcribe-2";
+
+    private IReadOnlyList<(string Label, string Code)> CurrentStops()
+    {
+        var stops = _serverModels
+            .Where(m => m.Stop != null)
+            .OrderBy(m => m.StopOrder ?? int.MaxValue)
+            .Select(m => (m.Stop!, m.Code))
+            .ToList();
+        return stops.Count >= 2 ? stops : BootstrapStops;
+    }
+
     private const string CustomModelDescription = "OpenRouter transcription";
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
 
@@ -72,15 +88,14 @@ public sealed class TranscriptionModelCatalog
         UiThread.Post(() => Apply(result));
     }
 
-    /// Everything a picker lists: the catalog plus any stop the server dropped, the user's OpenRouter
-    /// models, with the two Qwen entries right after "gpt-transcribe".
+    /// Everything a picker lists, in the server's order: the catalog plus any slider model the server dropped,
+    /// the user's OpenRouter models, and a placeholder for the saved model when no catalog has loaded yet.
     public IReadOnlyList<TranscriptionModel> Choices()
     {
         var all = new List<TranscriptionModel>(_serverModels);
         foreach (var model in ApiService.Shared.BuiltInModels())
         {
-            var isStop = Stops.Any(s => s.Code == model.Code) || model.Code == QwenStandard;
-            if (isStop && all.All(m => m.Code != model.Code)) all.Add(model);
+            if (model.Stop != null && all.All(m => m.Code != model.Code)) all.Add(model);
         }
 
         foreach (var custom in CustomModels())
@@ -89,25 +104,13 @@ public sealed class TranscriptionModelCatalog
                 all.Add(new TranscriptionModel { Code = custom.Id, Name = custom.Name, Description = CustomModelDescription });
         }
 
-        var qwen = all.Where(m => m.Code is "nari-qwen3-asr-fast" or QwenStandard).ToList();
-        all.RemoveAll(m => qwen.Contains(m));
-        var gpt = all.FindIndex(m => m.Code == "gpt-transcribe");
-        all.InsertRange(gpt < 0 ? all.Count : gpt + 1, qwen);
+        var selected = AppSettings.Instance.SelectedModel;
+        if (all.Count == 0 && !string.IsNullOrEmpty(selected))
+            all.Add(new TranscriptionModel { Code = selected, Name = selected, Description = "Loading models…" });
         return all;
     }
 
-    public static string DisplayName(TranscriptionModel model) => model.Code switch
-    {
-        "groq-whisper-v3-turbo" => "Groq Whisper v3 Turbo",
-        "gpt-4o-mini-transcribe" => "GPT-4o Mini Transcribe",
-        "gpt-transcribe" => "GPT Transcribe",
-        "gpt-live-transcribe" => "GPT Live Transcribe",
-        "gemini-3.5-transcribe-live" => "Gemini Live Transcribe",
-        "microsoft/mai-transcribe-2" => "MAI-Transcribe 2",
-        "nari-qwen3-asr-fast" => "Qwen Fast (Nari)",
-        "nari-qwen3-asr" => "Qwen Standard (Nari)",
-        _ => model.Name,
-    };
+    public static string DisplayName(TranscriptionModel model) => model.ShortName ?? model.Name;
 
     /// Saves a model the user picked, so a server default no longer replaces it.
     public static void Select(string code)
@@ -133,7 +136,7 @@ public sealed class TranscriptionModelCatalog
 
         // A stale server catalog must not hide the model the personal OpenRouter key runs.
         var settings = AppSettings.Instance;
-        var mai = Stops[^1].Code;
+        var mai = PersonalOpenRouterModel;
         if (settings.OpenRouterDirectTranscriptionEnabled && visible.All(m => m.Code != mai) &&
             ApiService.Shared.BuiltInModels().FirstOrDefault(m => m.Code == mai) is { } builtIn)
         {
