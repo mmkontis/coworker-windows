@@ -16,15 +16,7 @@ internal static class Speaker
     /// Plays the clip to the end and returns how long it was.
     public static TimeSpan Play(string wavPath)
     {
-        var device = -1;
-        for (var i = 0; i < WaveOut.DeviceCount; i++)
-        {
-            if (WaveOut.GetCapabilities(i).ProductName.Contains(CableInput, StringComparison.OrdinalIgnoreCase))
-            {
-                device = i;
-                break;
-            }
-        }
+        var device = CableDevice();
         if (device < 0)
             throw new InvalidOperationException(
                 $"No '{CableInput}' playback device (is VB-CABLE installed?). Devices: {string.Join(", ", PlaybackDevices())}");
@@ -36,6 +28,20 @@ internal static class Speaker
         var deadline = DateTime.UtcNow + reader.TotalTime + TimeSpan.FromSeconds(5);
         while (output.PlaybackState == PlaybackState.Playing && DateTime.UtcNow < deadline) Thread.Sleep(20);
         return reader.TotalTime;
+    }
+
+    /// The cable's playback side. Windows may name it "CABLE Input (VB-Audio Virtual Cable)" or, with no rename,
+    /// "Speakers (VB-Audio Virtual Cable)"; device names are cut to 31 characters. The 16-channel variant
+    /// ("CABLE In 16 Ch") is a different cable and is skipped.
+    private static int CableDevice()
+    {
+        var names = PlaybackDevices();
+        for (var i = 0; i < names.Count; i++)
+            if (names[i].Contains(CableInput, StringComparison.OrdinalIgnoreCase)) return i;
+        for (var i = 0; i < names.Count; i++)
+            if (names[i].Contains("VB-Audio Virtual Cab", StringComparison.OrdinalIgnoreCase) &&
+                !names[i].Contains("16 Ch", StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
     }
 
     /// Saves 16 kHz mono 16-bit PCM (what Coworker streams) as a WAV file, to listen to what the app recorded.

@@ -67,7 +67,16 @@ internal static class Program
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
-                results.Add(RunCase(testCase, notepad, server, clips, outDir));
+                try
+                {
+                    results.Add(RunCase(testCase, notepad, server, clips, outDir));
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"   FAIL {testCase.Name}: {ex.Message}");
+                    Screenshot(Path.Combine(outDir, "failure.png"));
+                    results.Add(new Result(testCase.Name, false, testCase.Expected, ex.Message, "", 0, 0, 0, "the case stopped with an error"));
+                }
             }
             exitCode = results.All(r => r.Passed) ? 0 : 1;
         }
@@ -100,11 +109,18 @@ internal static class Program
         var takesBefore = server.Takes.Count;
         Thread.Sleep(400);
 
+        TimeSpan clipLength;
         Keyboard.HoldDictationShortcut();
-        Thread.Sleep(600);                                    // the app starts recording once the hold is seen
-        var clipLength = Speaker.Play(Path.Combine(clips, testCase.Clip));
-        Thread.Sleep(700);                                    // the last word reaches the app before the release
-        Keyboard.ReleaseDictationShortcut();
+        try
+        {
+            Thread.Sleep(600);                                // the app starts recording once the hold is seen
+            clipLength = Speaker.Play(Path.Combine(clips, testCase.Clip));
+            Thread.Sleep(700);                                // the last word reaches the app before the release
+        }
+        finally
+        {
+            Keyboard.ReleaseDictationShortcut();              // never leave Ctrl+Shift held down
+        }
 
         var got = notepad.WaitForChange(testCase.Before, TimeSpan.FromSeconds(30));
         Screenshot(Path.Combine(outDir, $"{slug}.png"));
