@@ -304,6 +304,9 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
                 var flags = (uint)Marshal.ReadInt32(lParam, 8);
                 var isDown = msg is InputNative.WM_KEYDOWN or InputNative.WM_SYSKEYDOWN;
                 var injected = (flags & InputNative.LLKHF_INJECTED) != 0;
+                // KBDLLHOOKSTRUCT.dwExtraInfo sits at offset 16 on every architecture. Only the end-to-end
+                // test's own key presses pass here, and only when it runs the app with COWORKER_E2E=1.
+                if (injected && EndToEndTestMode.IsTestKey(Marshal.ReadIntPtr(lParam, 16))) injected = false;
 
                 var swallowDictation = _machine.OnKey(vk, isDown, injected);
                 var swallowChat = _chatMachine.OnKey(vk, isDown, injected);
