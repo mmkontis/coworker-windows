@@ -14,6 +14,10 @@ public sealed record DictionaryEntryPayload(
     [property: JsonPropertyName("shortcut")] string? Shortcut = null);
 
 /// Everything a take needs to be transcribed, fixed when it starts.
+/// The per-take prompt is built on the server from <see cref="TranslateTo"/>, <see cref="CustomPrompt"/> and
+/// <see cref="ActiveApp"/> (Mac: buildEffectivePrompt), so no prompt text is sent from here.
+/// <see cref="TextRules"/> asks the server to type spoken "slash / dot / dash" as / . - and to lowercase web
+/// addresses; it is on for dictation and off for a chat question (Mac: only plain transcription gets them).
 public sealed record TranscriptionContext(
     string RequestId,
     string DeviceId,
@@ -21,14 +25,18 @@ public sealed record TranscriptionContext(
     string Language,
     bool TranslationEnabled,
     string TranslationLanguage,
-    string Prompt,
+    string CustomPrompt,
     string ActiveApp,
+    bool TextRules,
     IReadOnlyList<DictionaryEntryPayload> Dictionary)
 {
+    /// The language to translate into, or null when translation is off.
+    public string? TranslateTo => TranslationEnabled && TranslationLanguage.Length > 0 ? TranslationLanguage : null;
+
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// The language the HTTP upload asks for: the target when translating (Mac: performTranscription).
-    /// The WebSocket start message always sends the chosen language and carries the translation in the prompt.
+    /// The WebSocket start message always sends the chosen language and asks for the translation with translate_to.
     public string HttpLanguage => TranslationEnabled ? TranslationLanguage : Language;
 
     /// The dictionary as the JSON array the HTTP form carries, or null when there are no entries.

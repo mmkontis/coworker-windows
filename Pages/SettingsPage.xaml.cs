@@ -174,6 +174,8 @@ public sealed partial class SettingsPage : Page
 
     private void OnOpenClipboardPanel(object sender, RoutedEventArgs e) => SettingsPageHooks.OpenClipboardPanel();
 
+    private void OnOpenDictionary(object sender, RoutedEventArgs e) => NavigationService.Shared.Navigate(AppTab.Dictionary);
+
     private void RebuildAutoEnterLists()
     {
         if (!ViewModel.AutoSubmitEnabled) return;

@@ -18,6 +18,9 @@ public partial class AppSettings
     /// Mac dictationPasteToLastInput: paste into the last focused text field instead of the active app.
     public bool DictationPasteToLastInput { get; set; } = true;
 
+    /// Mac dictationSpaceAfterSentenceEnd: dictation pasted right after ". ! ?" starts with a space.
+    public bool SpaceAfterSentenceEnd { get; set; } = true;
+
     /// Mac stackOverlappingRecordings: a new take may start while the previous one is still transcribing.
     public bool StackOverlappingRecordings { get; set; } = true;
 

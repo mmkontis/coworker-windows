@@ -73,7 +73,10 @@ public partial class ApiService
         AddField("model", context.Model);
         AddField("language", context.HttpLanguage);
         AddField("active_app", context.ActiveApp);
-        if (context.Prompt.Length > 0) AddField("prompt", context.Prompt);
+        // No "prompt": the server builds it from translate_to, custom_prompt and active_app.
+        if (context.TranslateTo is { } translateTo) AddField("translate_to", translateTo);
+        if (context.CustomPrompt.Length > 0) AddField("custom_prompt", context.CustomPrompt);
+        if (context.TextRules) AddField("text_rules", "true");
         if (context.DictionaryJson is { } dictionary) AddField("dictionary", dictionary);
         if (job.RetryCount > 0)
         {

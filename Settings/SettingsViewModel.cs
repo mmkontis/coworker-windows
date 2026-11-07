@@ -39,6 +39,12 @@ public sealed class SettingsViewModel : ObservableObject
         set => Update(_settings.DictationPasteToLastInput, value, () => _settings.DictationPasteToLastInput = value);
     }
 
+    public bool SpaceAfterSentenceEnd
+    {
+        get => _settings.SpaceAfterSentenceEnd;
+        set => Update(_settings.SpaceAfterSentenceEnd, value, () => _settings.SpaceAfterSentenceEnd = value);
+    }
+
     public bool TranslationEnabled
     {
         get => _settings.TranslationEnabled;

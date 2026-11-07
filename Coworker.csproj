@@ -68,11 +68,15 @@
     <Content Include="Assets\**" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- The installer scripts and the updater tests/tools are separate projects, not part of the app. -->
+  <!-- The installer scripts, the updater tests/tools and the unit tests (tests\) are separate projects, not part of the app. -->
   <ItemGroup>
     <Compile Remove="installer\**" />
     <EmbeddedResource Remove="installer\**" />
     <None Remove="installer\**" />
     <Page Remove="installer\**" />
+    <Compile Remove="tests\**" />
+    <EmbeddedResource Remove="tests\**" />
+    <None Remove="tests\**" />
+    <Page Remove="tests\**" />
   </ItemGroup>
 </Project>

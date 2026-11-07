@@ -123,7 +123,7 @@ public sealed class DictationController
                 CancelJob(job);
         }
 
-        var context = BuildContext(settings);
+        var context = BuildContext(settings, mode);
         var engine = TranscriptionEngines.For(context);
         var take = _take = new Take(context, engine.OpenStream(context), mode);
         _stream = take.Stream;
@@ -509,7 +509,8 @@ public sealed class DictationController
             : DictationState.Idle;
     }
 
-    private static TranscriptionContext BuildContext(AppSettings settings)
+    // The server builds the take's prompt from the translation target, the custom prompt and the active app.
+    private static TranscriptionContext BuildContext(AppSettings settings, DictationMode mode)
     {
         var activeApp = Paste.ForegroundApp.Current()?.DisplayName ?? "Unknown";
         return new TranscriptionContext(
@@ -519,8 +520,9 @@ public sealed class DictationController
             Language: settings.SelectedLanguage,
             TranslationEnabled: settings.TranslationEnabled,
             TranslationLanguage: settings.SelectedTranslationLanguage,
-            Prompt: PromptBuilder.Build(settings.TranslationEnabled, settings.SelectedTranslationLanguage, settings.CustomPrompt, activeApp),
+            CustomPrompt: settings.CustomPrompt ?? "",
             ActiveApp: activeApp,
+            TextRules: mode == DictationMode.Dictation,
             Dictionary: DictionaryCache.Snapshot());
     }
 

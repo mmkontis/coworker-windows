@@ -53,6 +53,10 @@ public static class DictionaryCache
         return combined;
     }
 
+    /// The user's own dictionary words, without the extra words (Mac: dictionaryWords()). The paste engine
+    /// uses them to keep a name's capital mid-sentence.
+    public static IReadOnlyList<string> Words() => _entries.Select(entry => entry.Word).ToList();
+
     private static void OnEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         // A reload clears and refills the collection; save once it settles.

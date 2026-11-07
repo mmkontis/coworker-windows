@@ -205,14 +205,17 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
             ["device_id"] = _context.DeviceId,
             ["model"] = _context.Model,
             ["language"] = _context.Language,
-            ["prompt"] = _context.Prompt,
             ["chat_mode"] = false,
             ["chat_model"] = ChatModel,
             ["sample_rate"] = 16_000,
             ["audio_format"] = "int16",
             ["active_app"] = _context.ActiveApp,
             ["enable_functions"] = false,
+            ["text_rules"] = _context.TextRules,
         };
+        // No "prompt": the server builds it from these (Mac: buildEffectivePrompt).
+        if (_context.TranslateTo is { } translateTo) message["translate_to"] = translateTo;
+        if (_context.CustomPrompt.Length > 0) message["custom_prompt"] = _context.CustomPrompt;
         if (_context.Dictionary.Count > 0) message["dictionary"] = _context.Dictionary;
 
         _ = SendStartAsync(message);

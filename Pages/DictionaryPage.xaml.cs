@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -8,11 +9,18 @@ using Coworker.Services;
 
 namespace Coworker.Pages;
 
+/// The user's dictionary, saved on the server (/coworker/words). Every add, edit and delete goes to the
+/// server first; the list changes only when the server accepted it, and the transcription cache follows
+/// through <see cref="DictionaryChangedMessage"/>.
 public sealed partial class DictionaryPage : Page
 {
     private List<DictionaryEntry> _entries = new();
     private string _searchText = "";
     private bool _addFormVisible;
+
+    /// The entry the form is editing, or null when it adds a new one.
+    private DictionaryEntry? _editing;
+    private bool _saving;
 
     public DictionaryPage()
     {
@@ -32,11 +40,18 @@ public sealed partial class DictionaryPage : Page
                 RenderEntries();
             });
         }
-        catch
+        catch (Exception ex)
         {
+            DebugLogWrite($"Dictionary not loaded: {ex.Message}");
             DispatcherQueue.TryEnqueue(() => RenderEntries());
+            ToastService.Show(ToastKind.Error, null, "Couldn't load your dictionary. Check your connection and try again.", 6);
         }
     }
+
+    private static void DebugLogWrite(string message) => Coworker.Helpers.DebugLog.Write(message);
+
+    /// Tells the app state (and with it the words sent with every take) that the dictionary changed.
+    private static void AnnounceChange() => WeakReferenceMessenger.Default.Send(new DictionaryChangedMessage());
 
     private void UpdateSubtitle()
     {
@@ -169,6 +184,9 @@ public sealed partial class DictionaryPage : Page
             Padding = new Thickness(0), Background = new SolidColorBrush(Color.FromArgb(0x1A, 0x24, 0x73, 0xF2))
         };
         editBtn.Content = new FontIcon { Glyph = "\uE70F", FontSize = 12, Foreground = (Brush)Application.Current.Resources["CwAccentBrush"] };
+        ToolTipService.SetToolTip(editBtn, "Edit");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(editBtn, $"Edit {entry.Word}");
+        editBtn.Click += (_, _) => ShowForm(entry);
 
         var deleteBtn = new Button
         {
@@ -176,10 +194,26 @@ public sealed partial class DictionaryPage : Page
             Padding = new Thickness(0), Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0x00, 0x00))
         };
         deleteBtn.Content = new FontIcon { Glyph = "\uE74D", FontSize = 12, Foreground = new SolidColorBrush(Colors.Red) };
+        ToolTipService.SetToolTip(deleteBtn, "Delete");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(deleteBtn, $"Delete {entry.Word}");
         deleteBtn.Click += async (_, _) =>
         {
-            try { await ApiService.Shared.DeleteDictionaryEntry(entry.Id); } catch { }
+            // The row goes only once the server has deleted it; otherwise it stays and the user is told.
+            deleteBtn.IsEnabled = false;
+            try
+            {
+                await ApiService.Shared.DeleteDictionaryEntry(entry.Id);
+            }
+            catch (Exception ex)
+            {
+                DebugLogWrite($"Dictionary delete failed: {ex.Message}");
+                deleteBtn.IsEnabled = true;
+                ToastService.Show(ToastKind.Error, null, "Couldn't delete. Check your connection and try again.", 6);
+                return;
+            }
             _entries.Remove(entry);
+            if (_editing == entry) HideForm();
+            AnnounceChange();
             UpdateSubtitle();
             RenderEntries();
         };
@@ -206,29 +240,70 @@ public sealed partial class DictionaryPage : Page
 
     private void OnToggleAddForm(object sender, RoutedEventArgs e)
     {
-        _addFormVisible = !_addFormVisible;
-        AddFormPanel.Visibility = _addFormVisible ? Visibility.Visible : Visibility.Collapsed;
-        AddIcon.Glyph = _addFormVisible ? "\uE711" : "\uE710";
-        AddText.Text = _addFormVisible ? "Cancel" : "Add Entry";
-        if (_addFormVisible) { NewWordBox.Text = ""; NewShortcutBox.Text = ""; }
+        if (_addFormVisible) HideForm();
+        else ShowForm(null);
+    }
+
+    /// Opens the form to add a new entry (<paramref name="entry"/> null) or to edit one.
+    private void ShowForm(DictionaryEntry? entry)
+    {
+        _editing = entry;
+        _addFormVisible = true;
+        AddFormPanel.Visibility = Visibility.Visible;
+        AddIcon.Glyph = "\uE711";
+        AddText.Text = "Cancel";
+        NewWordBox.Text = entry?.Word ?? "";
+        NewShortcutBox.Text = entry?.Shortcut ?? "";
+        NewWordBox.Focus(FocusState.Programmatic);
+        NewWordBox.SelectionStart = NewWordBox.Text.Length;
+    }
+
+    private void HideForm()
+    {
+        _editing = null;
+        _addFormVisible = false;
+        AddFormPanel.Visibility = Visibility.Collapsed;
+        AddIcon.Glyph = "\uE710";
+        AddText.Text = "Add Entry";
     }
 
     private async void OnSaveEntry(object sender, RoutedEventArgs e)
     {
+        if (_saving) return;
         var word = NewWordBox.Text.Trim();
         if (string.IsNullOrEmpty(word)) return;
         var shortcut = NewShortcutBox.Text.Trim();
+        var editing = _editing;
 
+        _saving = true;
         try
         {
-            await ApiService.Shared.AddDictionaryEntry(word, word, string.IsNullOrEmpty(shortcut) ? null : shortcut);
-            _addFormVisible = false;
-            AddFormPanel.Visibility = Visibility.Collapsed;
-            AddIcon.Glyph = "\uE710";
-            AddText.Text = "Add Entry";
-            LoadEntries();
+            if (editing == null)
+            {
+                await ApiService.Shared.AddDictionaryEntry(word, word, string.IsNullOrEmpty(shortcut) ? null : shortcut);
+            }
+            else
+            {
+                // A definition that only repeated the word follows the new word; a real one is kept.
+                var definition = string.IsNullOrEmpty(editing.Definition) || editing.Definition == editing.Word ? word : editing.Definition;
+                await ApiService.Shared.UpdateDictionaryEntry(editing.Id, word, definition, string.IsNullOrEmpty(shortcut) ? null : shortcut);
+            }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            DebugLogWrite($"Dictionary save failed: {ex.Message}");
+            ToastService.Show(ToastKind.Error, null, "Couldn't save. Check your connection and try again.", 6);
+            return;
+        }
+        finally
+        {
+            _saving = false;
+        }
+
+        HideForm();
+        AnnounceChange();
+        ToastService.Show(ToastKind.Success, null, editing == null ? "Added to dictionary" : "Dictionary entry updated");
+        LoadEntries();
     }
 
     private void OnRefresh(object sender, RoutedEventArgs e) => LoadEntries();

@@ -134,6 +134,11 @@
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.PasteToLastInput, Mode=TwoWay}"
                                                      AutomationProperties.Name="Paste dictation into last focused input" />
                         </settings:SettingsRow>
+                        <settings:SettingsRow Title="Space after a sentence end"
+                                              Subtitle="When the cursor sits right after . ! or ?, start the dictation with a space.">
+                            <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.SpaceAfterSentenceEnd, Mode=TwoWay}"
+                                                     AutomationProperties.Name="Space after a sentence end" />
+                        </settings:SettingsRow>
                         <settings:SettingsRow Title="Translation" Subtitle="Translate transcribed text">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.TranslationEnabled, Mode=TwoWay}"
                                                      AutomationProperties.Name="Translation" />
@@ -155,6 +160,17 @@
                         <settings:SettingsRow Title="Auto-start on Login">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.AutoStartEnabled, Mode=TwoWay}"
                                                      AutomationProperties.Name="Auto-start on Login" />
+                        </settings:SettingsRow>
+                    </StackPanel>
+                </settings:SettingsSection>
+
+                <!-- Dictionary: the words live on the server (/coworker/words) and are edited on the Dictionary page. -->
+                <settings:SettingsSection Title="Dictionary">
+                    <StackPanel Spacing="16">
+                        <settings:SettingsRow Title="Dictionary"
+                                              Subtitle="Names and words Coworker should spell right, and shortcuts that type longer text. Saved to your account and used in every dictation.">
+                            <Button Content="Open Dictionary" Click="OnOpenDictionary"
+                                    AutomationProperties.Name="Open Dictionary" />
                         </settings:SettingsRow>
                     </StackPanel>
                 </settings:SettingsSection>

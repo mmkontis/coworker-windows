@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using Coworker.Dictation;
 using Coworker.Helpers;
 using Coworker.Models;
+using Coworker.Transcription;
 using FlaUI.Core.AutomationElements;
 
 namespace Coworker.Paste;
@@ -51,10 +53,12 @@ public sealed class PasteEngine : IDictationPaster
 
     public async Task<PasteResult> PasteAsync(string text, IPasteDestination? destination)
     {
+        // Read on the calling (UI) thread: the dictionary cache is UI-thread only.
+        var fit = new FitOptions(DictionaryCache.Words(), AppSettings.Instance.SpaceAfterSentenceEnd);
         await _serial.WaitAsync();
         try
         {
-            var result = await _tracker.Worker.Run(() => PasteOnWorker(text, destination as FocusTarget));
+            var result = await _tracker.Worker.Run(() => PasteOnWorker(text, destination as FocusTarget, fit));
             // Give an app that has not confirmed the paste time to read the clipboard before the next one overwrites it.
             if (result.Method.EndsWith("_unverified", StringComparison.Ordinal) || result.Outcome == PasteOutcome.Unconfirmed)
                 await Task.Delay(PasteSpacing);
@@ -68,7 +72,10 @@ public sealed class PasteEngine : IDictationPaster
 
     // ===== Worker thread =====
 
-    private PasteResult PasteOnWorker(string text, FocusTarget? remembered)
+    /// What fitting the text to the field needs, captured on the UI thread.
+    private sealed record FitOptions(IReadOnlyList<string> DictionaryWords, bool SpaceAfterSentenceEnd);
+
+    private PasteResult PasteOnWorker(string text, FocusTarget? remembered, FitOptions fit)
     {
         var rememberMode = AppSettings.Instance.DictationPasteToLastInput;
 
@@ -104,14 +111,27 @@ public sealed class PasteEngine : IDictationPaster
         var site = BrowserSite.IsBrowser(app.ProcessName) ? BrowserSite.HostOfWindow(_tracker.Worker.Automation, target.Window) : null;
         var autoSubmit = AutoEnterRules.ShouldAutoSubmit(app.DisplayName, site);
 
-        return PasteWithKeyboard(text, target, restoreFocus: rememberMode, autoSubmit, retried: false);
+        return PasteWithKeyboard(text, target, restoreFocus: rememberMode, autoSubmit, retried: false, fit);
     }
 
-    private PasteResult PasteWithKeyboard(string text, FocusTarget target, bool restoreFocus, bool autoSubmit, bool retried)
+    private PasteResult PasteWithKeyboard(string text, FocusTarget target, bool restoreFocus, bool autoSubmit, bool retried, FitOptions? fit)
     {
         var app = target.App.DisplayName;
         if (!_allowsKeyboard()) return Deferred(app);
         if (restoreFocus && !RestoreFocus(target)) return _allowsKeyboard() ? ClipboardOnly(app, "clipboard_only") : Deferred(app);
+
+        // Dictation fits where it lands (Mac: DictationPasteController.fitted): mid-sentence it continues in
+        // lowercase, right after ". ! ?" it starts with a space. Once, before the first attempt; a retry pastes
+        // the same fitted text.
+        if (!retried && fit != null)
+        {
+            var fitted = FitToField(text, target, fit);
+            if (fitted != text)
+            {
+                text = fitted;
+                if (!ClipboardWriter.SetText(text)) DebugLog.Write("Clipboard could not be opened for the fitted text");
+            }
+        }
 
         // Something copied since the first attempt must not be pasted instead.
         if (retried && ClipboardWriter.GetText() != text) ClipboardWriter.SetText(text);
@@ -142,10 +162,36 @@ public sealed class PasteEngine : IDictationPaster
             case ReceiptResult.Unchanged when !retried && text.Length <= MaxRetryLength:
                 // The field provably did not change, so a second paste cannot duplicate anything.
                 DebugLog.Write($"{app} left the field unchanged; pasting again");
-                return PasteWithKeyboard(text, target, restoreFocus, autoSubmit, retried: true);
+                return PasteWithKeyboard(text, target, restoreFocus, autoSubmit, retried: true, fit: null);
 
             default:
                 return new PasteResult(PasteOutcome.Unconfirmed, app, method + "_unconfirmed");
+        }
+    }
+
+    // The field's text around the caret decides the fit. A field that can't be read (no text pattern, or no
+    // single selection) gets the text unchanged, and so does a caret at the very start.
+    private static string FitToField(string text, FocusTarget target, FitOptions fit)
+    {
+        var value = UiaField.ReadText(target.Element);
+        var selection = UiaField.ReadSelection(target.Element);
+        if (value == null || selection is not { } range || range.Start <= 0 || range.Start > value.Length) return text;
+
+        var length = Math.Min(range.Length, value.Length - range.Start);
+        try
+        {
+            return DictationTextRules.Fitted(
+                text,
+                before: value.Substring(0, range.Start),
+                selected: value.Substring(range.Start, length),
+                after: value.Substring(range.Start + length),
+                fit.DictionaryWords,
+                fit.SpaceAfterSentenceEnd);
+        }
+        catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
+        {
+            DebugLog.Write($"Text not fitted to the field: {ex.Message}");
+            return text;
         }
     }
 
