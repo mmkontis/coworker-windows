@@ -1,4 +1,5 @@
 using Coworker.Helpers;
+using Coworker.Transcription;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Patterns;
@@ -94,6 +95,48 @@ internal static class UiaField
         {
             return null;
         }
+    }
+
+    /// What the field says about itself (control type, name, help text, id, ARIA properties), never its value,
+    /// so the server can format the take for it (Transcription/TakeField.cs). A property that cannot be read is
+    /// left out rather than losing the rest.
+    public static UiaFieldFacts ReadFieldFacts(AutomationElement element)
+    {
+        static T? Read<T>(Func<T> read)
+        {
+            try { return read(); }
+            catch (Exception ex) when (FocusTracker.IsUiaFailure(ex)) { return default; }
+        }
+
+        var properties = element.Properties;
+        var name = Read(() => properties.Name.ValueOrDefault);
+        return new UiaFieldFacts(
+            ControlType: Read(() => properties.ControlType.TryGetValue(out var type) ? type.ToString() : null),
+            LocalizedControlType: Read(() => properties.LocalizedControlType.ValueOrDefault),
+            Name: name,
+            // A native form keeps the label in a separate element.
+            LabeledByName: string.IsNullOrWhiteSpace(name) ? Read(() => properties.LabeledBy.ValueOrDefault?.Properties.Name.ValueOrDefault) : null,
+            HelpText: Read(() => properties.HelpText.ValueOrDefault),
+            FullDescription: Read(() => properties.FullDescription.ValueOrDefault),
+            AutomationId: Read(() => properties.AutomationId.ValueOrDefault),
+            AriaProperties: Read(() => properties.AriaProperties.ValueOrDefault),
+            FrameworkId: Read(() => properties.FrameworkId.ValueOrDefault),
+            IsPassword: Read(() => IsPassword(element)),
+            Win32Multiline: Read(() => IsWin32Multiline(element)));
+    }
+
+    // Win32 edit controls (and WinForms text boxes) say whether they take several lines only in their window style.
+    private static bool? IsWin32Multiline(AutomationElement element)
+    {
+        const uint ES_MULTILINE = 0x0004;
+        var handle = element.Properties.NativeWindowHandle.ValueOrDefault;
+        if (handle == IntPtr.Zero) return null;
+
+        var className = ProcessNative.ClassNameOf(handle);
+        var isEdit = className.Equals("Edit", StringComparison.OrdinalIgnoreCase) ||
+                     className.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase) ||
+                     className.Contains(".EDIT.", StringComparison.OrdinalIgnoreCase);
+        return isEdit ? (NativeMethods.GetWindowLong(handle, NativeMethods.GWL_STYLE) & ES_MULTILINE) != 0 : null;
     }
 
     public static bool SameElement(FlaUI.UIA3.UIA3Automation automation, AutomationElement a, AutomationElement b)

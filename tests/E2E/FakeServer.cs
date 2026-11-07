@@ -48,6 +48,7 @@ internal sealed class FakeServer : IDisposable
     {
         public required string Transport { get; init; }
         public JsonObject? Start { get; init; }
+        public JsonObject? Stop { get; set; }
         public MemoryStream Audio { get; } = new();
         public bool Stopped { get; set; }
         public string? Answer { get; set; }
@@ -189,8 +190,10 @@ internal sealed class FakeServer : IDisposable
                         break;
                     }
                     take.Stopped = true;
+                    take.Stop = json;
                     take.Answer = NextTranscript;
-                    Write($"stop: {take.Audio.Length} audio bytes, answering \"{take.Answer}\"");
+                    Write($"stop: {take.Audio.Length} audio bytes, answering \"{take.Answer}\"" +
+                          (json?["field"] is { } stopField ? $", field {stopField.ToJsonString()}" : ""));
                     await Task.Delay(250);   // a transcription takes a moment
                     await Send(socket, new
                     {

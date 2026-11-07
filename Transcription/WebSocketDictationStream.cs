@@ -19,6 +19,7 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
     private static readonly TimeSpan ServerReadyWait = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartAckWait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan FlushWait = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan FieldWait = TimeSpan.FromMilliseconds(250);   // longest the start waits for the field
     private const string ChatModel = "gpt-5.6-luna";   // sent as the Mac does; dictation never uses it
 
     public enum FinishKind
@@ -52,6 +53,7 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
     private volatile bool _capturing = true;
     private volatile int _sending;
     private bool _startSent;
+    private volatile bool _fieldSent;
     private bool _detached;
     private bool _canceled;
     private double _budgetMs;
@@ -119,7 +121,7 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
         using var cancelRegistration = ct.Register(() => Cancel("client_cancel"));
         timeout.CancelAfter(TimeSpan.FromMilliseconds(budgetMs));
 
-        var sent = await _realtime.SendJsonAsync(new Dictionary<string, object>
+        var stop = new Dictionary<string, object>
         {
             ["type"] = "stop",
             ["chat_mode"] = false,
@@ -127,7 +129,10 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
             ["client_timestamp"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             ["recorded_duration_ms"] = (int)audio.Duration.TotalMilliseconds,
             ["response_timeout_ms"] = (int)budgetMs,
-        }, CancellationToken.None);
+        };
+        // The server also takes the field with the stop, for a read that finished after the start went out.
+        if (!_fieldSent && _context.Field is { } field) stop["field"] = field;
+        var sent = await _realtime.SendJsonAsync(stop, CancellationToken.None);
         if (!sent) pending.TrySetResult(new FinishResult(FinishKind.Retry, Trigger: "disconnect_during_recording"));
 
         var result = await pending.Task;
@@ -223,6 +228,19 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
 
     private async Task SendStartAsync(Dictionary<string, object> message)
     {
+        // The field the take will be typed into is still being read over UI Automation. Waiting for it a moment
+        // costs nothing (audio is buffered until the start is acknowledged); a slower read goes with the stop.
+        if (_context.FieldRead is { IsCompleted: false } fieldRead)
+        {
+            await Task.WhenAny(fieldRead, Task.Delay(FieldWait));
+            if (_detached || _canceled) return;   // the take ended meanwhile: a start now would never be stopped
+        }
+        if (_context.Field is { } field)
+        {
+            message["field"] = field;
+            _fieldSent = true;
+        }
+
         if (!await _realtime.SendJsonAsync(message)) _disconnected = true;
 
         // No acknowledgement: the audio sits in the buffer and the finished recording goes over HTTP.

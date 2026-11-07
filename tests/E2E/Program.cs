@@ -153,6 +153,10 @@ internal static class Program
                 if (start["text_rules"]?.GetValue<bool>() != true) notes.Add("start message without text_rules");
                 if (string.IsNullOrWhiteSpace(start["active_app"]?.GetValue<string>())) notes.Add("start message without active_app");
                 if (start.ContainsKey("prompt")) notes.Add("start message still sends a prompt");
+                // The focused field (role, label, multiline; never its text) goes with the start, or with the stop
+                // when UI Automation answered late (Transcription/TakeField.cs).
+                if ((start["field"] ?? take.Stop?["field"]) is not JsonObject field || field["role"] == null)
+                    notes.Add("no field (role, label) in the start or stop message");
             }
         }
 

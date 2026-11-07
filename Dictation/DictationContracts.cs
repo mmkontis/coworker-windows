@@ -1,4 +1,5 @@
 using Coworker.Services;
+using Coworker.Transcription;
 
 namespace Coworker.Dictation;
 
@@ -70,6 +71,10 @@ public interface IDictationPaster
 
     /// Pastes one at a time, in call order. Never sends keys while a take is being recorded.
     Task<PasteResult> PasteAsync(string text, IPasteDestination? destination);
+
+    /// The field a take starting now will most likely be typed into, described for the server (never its
+    /// value), or null when there is none or it is a password field. Called when a dictation take starts.
+    Task<TakeField?> ReadTakeFieldAsync() => Task.FromResult<TakeField?>(null);
 }
 
 /// What the controller shows and plays; kept apart so the controller has no UI in it.

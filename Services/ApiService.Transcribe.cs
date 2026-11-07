@@ -78,6 +78,9 @@ public partial class ApiService
         if (context.CustomPrompt.Length > 0) AddField("custom_prompt", context.CustomPrompt);
         if (context.TextRules) AddField("text_rules", "true");
         if (context.DictionaryJson is { } dictionary) AddField("dictionary", dictionary);
+        // The focused field as JSON (label, placeholder, id, input type, role; never its value). The HTTP
+        // fallback is the same take moments later, into the same field, so it carries the field too.
+        if (context.FieldJson is { } field) AddField("field", field);
         if (job.RetryCount > 0)
         {
             AddField("attempt_number", (job.RetryCount + 1).ToString());

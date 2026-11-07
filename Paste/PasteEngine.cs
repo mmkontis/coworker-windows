@@ -70,6 +70,28 @@ public sealed class PasteEngine : IDictationPaster
         }
     }
 
+    /// The field the take starting now will most likely land in, found the way <see cref="PasteOnWorker"/> finds
+    /// it (Mac: DictationPasteController.fieldDescriptor()). Only what the field says about itself is read, never
+    /// its value; a password field gives nothing.
+    public Task<TakeField?> ReadTakeFieldAsync() => _tracker.Worker.Run<TakeField?>(() =>
+    {
+        try
+        {
+            var target = AppSettings.Instance.DictationPasteToLastInput ? _tracker.CaptureNow() : null;
+            if (target == null || !UiaField.IsUsable(target)) target = _tracker.Current();
+            if (target == null) return null;
+
+            var field = TakeFieldDescriptor.From(UiaField.ReadFieldFacts(target.Element));
+            if (field != null) DebugLog.Write($"Take field: {field.Summary()}");
+            return field;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"Take field not read: {ex.Message}");
+            return null;
+        }
+    });
+
     // ===== Worker thread =====
 
     /// What fitting the text to the field needs, captured on the UI thread.

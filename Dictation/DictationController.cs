@@ -123,7 +123,12 @@ public sealed class DictationController
                 CancelJob(job);
         }
 
-        var context = BuildContext(settings, mode);
+        // The field the words will go into is read in the background (UI Automation may wait on the other app);
+        // the take carries it to the server, which formats the words for it. A chat answer is not fitted.
+        var context = BuildContext(settings, mode) with
+        {
+            FieldRead = mode == DictationMode.Dictation ? _paster.ReadTakeFieldAsync() : null,
+        };
         var engine = TranscriptionEngines.For(context);
         var take = _take = new Take(context, engine.OpenStream(context), mode);
         _stream = take.Stream;

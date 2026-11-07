@@ -41,6 +41,16 @@ public sealed record TranscriptionContext(
 
     /// The dictionary as the JSON array the HTTP form carries, or null when there are no entries.
     public string? DictionaryJson => Dictionary.Count == 0 ? null : JsonSerializer.Serialize(Dictionary, Json);
+
+    /// The field the take will be typed into, read over UI Automation when a dictation take starts (null for a
+    /// chat question). The server formats the words for it (<see cref="TakeField"/>).
+    public Task<TakeField?>? FieldRead { get; init; }
+
+    /// The field, once <see cref="FieldRead"/> has finished; null before that, or when there is none.
+    public TakeField? Field => FieldRead is { IsCompletedSuccessfully: true } read ? read.Result : null;
+
+    /// The field as the JSON string the HTTP form carries, or null.
+    public string? FieldJson => Field?.ToJson();
 }
 
 /// One take on its way to text. Engines record which route it took (for telemetry and retry fields).
