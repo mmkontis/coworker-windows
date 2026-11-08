@@ -28,6 +28,19 @@ public partial class AppSettings
     // detected by the low-level keyboard hook in GlobalHotkeyService.
     public string DictationShortcut { get; set; } = DefaultDictationShortcut;
 
+    /// The Translate shortcut (Mac: TranslateShortcutSettings), off until turned on: held like the dictation
+    /// shortcut, and the take is pasted in <see cref="TranslateTo"/>. Alt+Win stays clear of the Ctrl+Shift
+    /// dictation hold, of Alt+Shift (switches the keyboard language) and of AltGr (Ctrl+Alt).
+    public const string DefaultTranslateShortcut = "Alt+Win";
+    public bool TranslateShortcutEnabled { get; set; }
+    public string TranslateShortcut { get; set; } = DefaultTranslateShortcut;
+
+    /// "auto" or a language code.
+    public string TranslateFrom { get; set; } = "auto";
+
+    /// One of <see cref="Transcription.TranslationLanguages.Targets"/>.
+    public string TranslateTo { get; set; } = "en";
+
     /// Where the user last dragged the floating bar (physical pixels, top-left of its window). Null = default spot.
     public int? FloatingBarX { get; set; }
     public int? FloatingBarY { get; set; }

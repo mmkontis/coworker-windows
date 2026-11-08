@@ -14,6 +14,8 @@ internal static class Keyboard
 
     public const ushort VK_LCONTROL = 0xA2;
     public const ushort VK_LSHIFT = 0xA0;
+    public const ushort VK_LMENU = 0xA4;
+    public const ushort VK_LWIN = 0x5B;
     public const ushort VK_CONTROL = 0x11;
     public const ushort VK_END = 0x23;
     public const ushort VK_DELETE = 0x2E;
@@ -21,6 +23,8 @@ internal static class Keyboard
 
     private const ushort ScanLeftControl = 0x1D;
     private const ushort ScanLeftShift = 0x2A;
+    private const ushort ScanLeftAlt = 0x38;
+    private const ushort ScanLeftWin = 0x5B;
 
     /// Holds the dictation shortcut (Ctrl+Shift) the way a person does: Ctrl, then Shift a moment later.
     public static void HoldDictationShortcut()
@@ -35,6 +39,21 @@ internal static class Keyboard
         Send(Key(VK_LSHIFT, ScanLeftShift, up: true, tagged: true));
         Thread.Sleep(40);
         Send(Key(VK_LCONTROL, ScanLeftControl, up: true, tagged: true));
+    }
+
+    /// Holds the Translate shortcut (Alt+Win, turned on in the test's settings): Alt, then Win a moment later.
+    public static void HoldTranslateShortcut()
+    {
+        Send(Key(VK_LMENU, ScanLeftAlt, up: false, tagged: true));
+        Thread.Sleep(60);
+        Send(Key(VK_LWIN, ScanLeftWin, up: false, tagged: true));
+    }
+
+    public static void ReleaseTranslateShortcut()
+    {
+        Send(Key(VK_LWIN, ScanLeftWin, up: true, tagged: true));
+        Thread.Sleep(40);
+        Send(Key(VK_LMENU, ScanLeftAlt, up: true, tagged: true));
     }
 
     /// A shortcut such as Ctrl+A, untagged (an ordinary injected key the app must ignore).
@@ -81,7 +100,7 @@ internal static class Keyboard
         U = new InputUnion { Ki = new KeyboardInput { Scan = unit, Flags = KeyEventUnicode | (up ? KeyEventKeyUp : 0) } },
     };
 
-    private static bool IsExtended(ushort vk) => vk is VK_END or VK_DELETE or 0x24 /* Home */ or 0x21 or 0x22 or 0x25 or 0x26 or 0x27 or 0x28;
+    private static bool IsExtended(ushort vk) => vk is VK_END or VK_DELETE or VK_LWIN or 0x24 /* Home */ or 0x21 or 0x22 or 0x25 or 0x26 or 0x27 or 0x28;
 
     private static void Send(params Input[] inputs)
     {

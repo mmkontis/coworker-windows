@@ -18,7 +18,8 @@ namespace Coworker.E2E;
 /// </summary>
 internal static class Program
 {
-    private sealed record Case(string Name, string Before, string Clip, string Transcript, string Expected);
+    /// <param name="Translate">Held with the Translate shortcut: the start message must ask for English.</param>
+    private sealed record Case(string Name, string Before, string Clip, string Transcript, string Expected, bool Translate = false);
 
     // Each transcript is what the clip says, as the server would write it. The expected text is what the
     // user must see in Notepad after the app pasted it (sentence rules: Paste\DictationTextRules.cs).
@@ -27,6 +28,8 @@ internal static class Program
         new("Empty field", "", "office-at-noon.wav", "Office at noon.", "Office at noon."),
         new("Middle of a sentence", "Meet me at the ", "office-at-noon.wav", "Office at noon.", "Meet me at the office at noon."),
         new("After a sentence end", "Done.", "next-step.wav", "Next step.", "Done. Next step."),
+        // The fake server answers with the transcript; the real one sends the audio to its translation model.
+        new("Translate shortcut", "", "office-at-noon.wav", "Office at noon.", "Office at noon.", Translate: true),
     };
 
     private sealed record Result(string Name, bool Passed, string Expected, string Got, string Transport, double AudioSeconds,
@@ -110,7 +113,8 @@ internal static class Program
         Thread.Sleep(400);
 
         TimeSpan clipLength;
-        Keyboard.HoldDictationShortcut();
+        if (testCase.Translate) Keyboard.HoldTranslateShortcut();
+        else Keyboard.HoldDictationShortcut();
         try
         {
             Thread.Sleep(600);                                // the app starts recording once the hold is seen
@@ -119,7 +123,8 @@ internal static class Program
         }
         finally
         {
-            Keyboard.ReleaseDictationShortcut();              // never leave Ctrl+Shift held down
+            if (testCase.Translate) Keyboard.ReleaseTranslateShortcut();   // never leave Alt+Win held down
+            else Keyboard.ReleaseDictationShortcut();              // never leave Ctrl+Shift held down
         }
 
         var got = notepad.WaitForChange(testCase.Before, TimeSpan.FromSeconds(30));
@@ -157,13 +162,17 @@ internal static class Program
                 // when UI Automation answered late (Transcription/TakeField.cs).
                 if ((start["field"] ?? take.Stop?["field"]) is not JsonObject field || field["role"] == null)
                     notes.Add("no field (role, label) in the start or stop message");
+                var translateTo = start["translate"]?["to"]?.GetValue<string>();
+                if (testCase.Translate && translateTo != "en") notes.Add("translate: the start message does not ask for English");
+                if (!testCase.Translate && translateTo != null) notes.Add($"translate: a dictation take asks for {translateTo}");
             }
         }
 
         // The text in Notepad and a real, long enough, non-silent recording decide the result; notes about the
         // start message are reported but don't fail the case.
         var passed = got == testCase.Expected && take != null
-            && !notes.Any(n => n.StartsWith("recording", StringComparison.Ordinal) || n.StartsWith("the app sent", StringComparison.Ordinal));
+            && !notes.Any(n => n.StartsWith("recording", StringComparison.Ordinal) || n.StartsWith("the app sent", StringComparison.Ordinal)
+                || n.StartsWith("translate", StringComparison.Ordinal));
         if (got != testCase.Expected) notes.Insert(0, "pasted text differs");
         var result = new Result(testCase.Name, passed, testCase.Expected, got, take?.Transport ?? "none", Math.Round(seconds, 2),
             Math.Round(clipLength.TotalSeconds, 2), Math.Round(loudness, 4), string.Join("; ", notes));
@@ -201,6 +210,9 @@ internal static class Program
             ["deviceId"] = FakeServer.DeviceId,
             ["hasCompletedOnboarding"] = true,
             ["dictationShortcut"] = "Ctrl+Shift",
+            ["translateShortcutEnabled"] = true,
+            ["translateShortcut"] = "Alt+Win",
+            ["translateTo"] = "en",
             ["spaceAfterSentenceEnd"] = true,
         };
         File.WriteAllText(Path.Combine(dataDir, "settings.json"), settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

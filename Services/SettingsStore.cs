@@ -150,6 +150,12 @@ public static class SettingsStore
                 needsSave = true;
             }
 
+            if (!HotkeyShortcut.TryParse(settings.TranslateShortcut, out var translate) || !translate.IsValid)
+            {
+                settings.TranslateShortcut = AppSettings.DefaultTranslateShortcut;
+                needsSave = true;
+            }
+
             // A dictation shortcut that can never start a take (Ctrl+A and the like, saved by an older
             // recorder) would show in the app while the default quietly does the work: show the truth.
             if (!HotkeyShortcut.TryParse(settings.DictationShortcut, out var dictation) || !dictation.IsValid)
