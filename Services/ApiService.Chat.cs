@@ -41,7 +41,8 @@ public partial class ApiService
 
     /// Chat-completion voice mode (Mac: the chat_mode transcription path): the spoken question in, the
     /// AI's answer out, for pasting. One message with no history, as on the Mac, and no model: the server
-    /// uses its default chat model. POST /coworker/chat.
+    /// uses its default chat model. voice_take: one turn with no tools and no thinking, as on the Mac.
+    /// POST /coworker/chat.
     public async Task<string> VoiceChatAsync(string question, string instructions, CancellationToken ct = default)
     {
         var body = new
@@ -51,6 +52,7 @@ public partial class ApiService
             message = question,
             context = instructions,
             enable_functions = false,
+            voice_take = true,
         };
         var reply = await _api.SendJsonAsync<VoiceChatReply>(HttpMethod.Post, "/coworker/chat", body, VoiceChat, ct);
         return reply.Response?.Trim() ?? "";
