@@ -13,7 +13,7 @@ public sealed record DictionaryEntryPayload(
     [property: JsonPropertyName("definition")] string? Definition = null,
     [property: JsonPropertyName("shortcut")] string? Shortcut = null);
 
-/// A take from the Translate shortcut (Mac: TakeTranslation). The server sends its audio to a translation model,
+/// A take from the Translate shortcut (Mac: TakeTranslation). The server sends its audio to Azure speech translation,
 /// so the text comes back in <see cref="To"/>. <see cref="From"/> is "auto" or a language code.
 public sealed record TakeTranslation(string From, string To)
 {
