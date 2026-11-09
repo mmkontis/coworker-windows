@@ -98,7 +98,7 @@ public sealed partial class AnalyticsPage : Page
         var stats = new[]
         {
             new StatViewModel("\uE8F2", "WORDS", totalWords.ToString("N0"),
-                $"Avg {avgWords}/day in {rangeLabel}", accentBg, accentFg),
+                $"Avg {avgWords:N0}/day in {rangeLabel}", accentBg, accentFg),
             new StatViewModel("\uE823", "TIME SAVED", FormatTime(totalTimeSaved),
                 wpmText, secondaryBg, secondaryFg),
             new StatViewModel("\uE734", "BEST DAY", bestDayValue,

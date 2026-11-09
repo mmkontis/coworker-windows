@@ -35,9 +35,7 @@ public sealed partial class HistoryPage : Page
 
             DispatcherQueue.TryEnqueue(() =>
             {
-                TranscriptionCount.Text = _items.Count > stats.TotalWords
-                    ? _items.Count.ToString()
-                    : _items.Count.ToString();
+                TranscriptionCount.Text = _items.Count.ToString("N0");
                 WordCount.Text = stats.TotalWords > 0
                     ? stats.TotalWords.ToString("N0")
                     : _items.Sum(i => i.WordCount).ToString("N0");
