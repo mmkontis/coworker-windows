@@ -29,7 +29,7 @@ Verified by restoring and building, not assumed: `NetSparkleUpdater.SparkleUpdat
 ## One-time setup
 
 1. .NET 9 SDK (already needed to build the app), Python 3 (feed tooling), and **Inno Setup 6.3+**: `winget install JRSoftware.InnoSetup` (or the installer from https://jrsoftware.org/isinfo.php). `ISCC.exe` is found on PATH, in `%LOCALAPPDATA%\Programs\Inno Setup 6`, or `ISCC_PATH`. It was not installed on the machine where this was written, so the `.iss` was never compiled; see "Not verified".
-2. **Update signing key.** Since 11 Nov 2026 the Windows app uses the Mac's Sparkle key (see "Building from a Mac"); the steps below are only for a separate key. The repo never contains one.
+2. **Update signing key.** The app trusts two keys since 12 Nov 2026, so a release can be signed on either machine: `UpdatePublicKey` is the Mac's Sparkle key (see "Building from a Mac"), `UpdatePublicKeySecondary` is the key kept on the Windows release PC (`%LOCALAPPDATA%\Coworker\update-signing\coworker-windows-update.key`, made on 2 Oct 2026 with the command below; back it up, it exists on that PC only). An installer signed by either key is accepted, nothing else is. The steps below are for making a key on a new machine. The repo never contains one.
 
    ```powershell
    cd Humanlike-apps\coworker-windows
@@ -43,7 +43,7 @@ Verified by restoring and building, not assumed: `NetSparkleUpdater.SparkleUpdat
    <UpdatePublicKey>BASE64-PUBLIC-KEY</UpdatePublicKey>
    ```
 
-   (or pass `-p:UpdatePublicKey=...` to the publish in CI). `create_installer.ps1` refuses to release when this key is missing or does not belong to the signing key.
+   (or pass `-p:UpdatePublicKey=...` to the publish in CI; a second machine's key goes in `UpdatePublicKeySecondary`). `create_installer.ps1` refuses to release when no key is set or when the signing key is neither of the two.
 4. Code signing: see below. Nothing is stored in the repo; everything comes from environment variables.
 
 CI: provide the private key as the secret `COWORKER_UPDATE_PRIVATE_KEY` (the base64 seed) instead of a file.
@@ -59,6 +59,21 @@ $env:COWORKER_SIGN_CERT_SHA1 = "<thumbprint>"
 # 4. Build, sign, package, sign again, Ed25519-sign, write the feed item:
 .\installer\create_installer.ps1 -UpdateAppcast
 ```
+
+While there is no code-signing certificate (there is none yet), a release is made with `-NoAuthenticode`: the exe and
+the installer are not code-signed (a first download shows SmartScreen's warning), everything else is as strict as a
+signed release. The installer is hosted as a GitHub release of the public mirror, and the site links to it:
+
+```powershell
+$env:RELEASE_NOTES_FILE = "$PWD\installer\release-notes\1.0.1.html"
+.\installer\create_installer.ps1 -NoAuthenticode -UpdateAppcast -BaseUrl https://github.com/mmkontis/coworker-windows/releases/download/v1.0.1
+Remove-Item ..\..\Humanlike-next\public\coworker\downloads\Coworker-1.0.1-win-x64.exe*    # the copy the script leaves: never commit it
+gh release create v1.0.1 --repo mmkontis/coworker-windows --draft --title "Coworker for Windows 1.0.1" --notes-file installer\release-notes\1.0.1.html
+gh release upload v1.0.1 installer\release\Coworker-1.0.1-win-x64.exe installer\release\Coworker-1.0.1-win-x64.exe.sha256 --repo mmkontis/coworker-windows
+gh release edit v1.0.1 --repo mmkontis/coworker-windows --draft=false --latest      # then check the public file's sha256
+```
+
+(Creating the release with the file in one command timed out on the upload once; draft, upload, publish did not.)
 
 What it does, in order (it stops at the first failure):
 
@@ -157,9 +172,20 @@ The updater tests run `UpdateEngine` (the UI-free core of `UpdateService`) again
 
 Manual smoke test of the real window without touching your install: run a Debug build with `COWORKER_DATA_DIR=<temp>`, `COWORKER_UPDATE_FEED=http://127.0.0.1:<port>/appcast-windows.xml`, `COWORKER_UPDATE_PUBLIC_KEY=<throwaway public key>` and `--check-for-updates`, serve a feed from any static server with an installer signed by `UpdateSigner sign`.
 
+## Verified with the real installer (12 Nov 2026, Windows 11 x64, Inno Setup 6)
+
+- `create_installer.ps1 -NoAuthenticode` built 1.0.1 (2): publish, `Coworker.iss` compiled for the first time
+  (61 MB installer from 238 MB of files), Ed25519 signature made with the Windows PC's key and verified.
+- Silent install (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`): 602 files in `%LOCALAPPDATA%\Programs\Coworker`,
+  the Start menu shortcut, the uninstall entry, both URL schemes, and the app started from there.
+- A real self-update: the installed 1.0.1 (2), pointed at a local feed (`COWORKER_WEB_BASE`) offering a test build
+  1.0.2 (3) signed with the second key, found it, downloaded it, accepted the signature, ran the installer silently
+  and was back as 1.0.2 (3) 27 seconds after it started.
+- Silent uninstall: the files, the shortcut, the uninstall entry, the URL schemes and the Run value are gone, and
+  only the installed copy was stopped (the uninstaller used to stop every Coworker.exe on the PC).
+
 ## Not verified (needs a machine with the tools, or a real release)
 
-- `Coworker.iss` was reviewed but **never compiled** (Inno Setup is not installed here). First step of the first release: run the script without `-Unsigned` on a machine with Inno Setup, then install, upgrade over the previous build through the real updater, and uninstall in a clean VM (checklist).
 - Authenticode signing (`signtool`, Azure Trusted Signing) was not exercised; no certificate exists yet.
-- The updater was verified end to end against a mock feed with a stand-in installer (silent switches, wait-for-exit, relaunch is the installer's `[Run]` entry), not against a real Inno installer. The real window was driven on Windows 11 x64 (check, up to date, update available, critical "Update Required", download, background auto-install).
+- A clean VM: everything below was run on a developer's Windows 11 PC, beside his own build of the app.
 - ARM64 build, Windows 10 1809, SmartScreen/Defender behaviour, and deploying the website changes (`next build` was not run; the new page type-checks and renders in an isolated harness) are untested.
