@@ -113,9 +113,11 @@ def main():
 
     signature, public = sign(installer, args.key_file, args.account)
     verify(installer, signature, public)
-    embedded = csproj_value('UpdatePublicKey')
-    if embedded != public:
-        stop(f'Coworker.csproj has UpdatePublicKey "{embedded}", the signing key\'s public key is "{public}". '
+    # The app trusts two keys: UpdatePublicKey (this Mac's Sparkle key) and UpdatePublicKeySecondary (the Windows
+    # release PC's own key). The key signing here must be one of them.
+    trusted = [key for key in (csproj_value('UpdatePublicKey'), csproj_value('UpdatePublicKeySecondary')) if key]
+    if public not in trusted:
+        stop(f'Coworker.csproj trusts {" and ".join(trusted) or "no key"}; the signing key\'s public key is "{public}". '
              'Installed apps would refuse this update.')
 
     data = installer.read_bytes()

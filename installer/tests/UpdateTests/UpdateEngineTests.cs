@@ -14,12 +14,14 @@ public sealed class UpdateEngineTests : IDisposable
     private readonly List<UpdateEngine> _engines = new();
 
     private UpdateEngine NewEngine(string currentBuild = "1", Func<Task>? quit = null, Func<bool>? canQuit = null,
-        string? waitForProcess = null, string? publicKey = null, System.Runtime.InteropServices.Architecture? architecture = null)
+        string? waitForProcess = null, string? publicKey = null, System.Runtime.InteropServices.Architecture? architecture = null,
+        IReadOnlyList<string>? additionalKeys = null)
     {
         var engine = new UpdateEngine(new UpdateEngineOptions
         {
             FeedUrl = _server.FeedUrl,
             PublicKey = publicKey ?? _keys.PublicKey,
+            AdditionalPublicKeys = additionalKeys ?? Array.Empty<string>(),
             CurrentBuild = currentBuild,
             StateDirectory = _temp.File("state"),
             FeedTimeout = TimeSpan.FromSeconds(5),
@@ -270,6 +272,27 @@ public sealed class UpdateEngineTests : IDisposable
         var engine = NewEngine(publicKey: new KeyPair().PublicKey);
         var update = (await engine.CheckAsync(false)).Latest!;
         await Assert.ThrowsAnyAsync<Exception>(() => engine.DownloadAsync(update));
+    }
+
+    // The app trusts two keys (the Mac's Sparkle key and the Windows release PC's own): either may sign.
+    [Fact]
+    public async Task Accepts_an_installer_signed_by_the_second_trusted_key()
+    {
+        ServeFeed(ServeInstaller("1.2.0", "7"));
+        var engine = NewEngine(publicKey: new KeyPair().PublicKey, additionalKeys: new[] { _keys.PublicKey });
+        var update = (await engine.CheckAsync(false)).Latest!;
+        var path = await engine.DownloadAsync(update);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Rejects_an_installer_signed_by_neither_trusted_key()
+    {
+        ServeFeed(ServeInstaller("1.2.0", "7"));
+        var engine = NewEngine(publicKey: new KeyPair().PublicKey, additionalKeys: new[] { new KeyPair().PublicKey });
+        var update = (await engine.CheckAsync(false)).Latest!;
+        await Assert.ThrowsAnyAsync<Exception>(() => engine.DownloadAsync(update));
+        Assert.Empty(Directory.GetFiles(engine.DownloadDirectory));
     }
 
     [Fact]

@@ -518,6 +518,7 @@ public sealed class UpdateService
         {
             FeedUrl = feed,
             PublicKey = UpdateKeys.Ed25519PublicKey,
+            AdditionalPublicKeys = UpdateKeys.Ed25519PublicKeys.Skip(1).ToArray(),
             CurrentBuild = ApiConstants.AppBuild,
             StateDirectory = AppPaths.GetPath("updates"),
             UserAgent = $"Coworker-Windows/{ApiConstants.AppVersion} (build {ApiConstants.AppBuild})",
