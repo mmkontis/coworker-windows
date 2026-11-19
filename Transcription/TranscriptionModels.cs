@@ -13,6 +13,16 @@ public sealed record DictionaryEntryPayload(
     [property: JsonPropertyName("definition")] string? Definition = null,
     [property: JsonPropertyName("shortcut")] string? Shortcut = null);
 
+/// A take from the Translate shortcut (Mac: TakeTranslation). The server sends its audio to Azure speech translation,
+/// so the text comes back in <see cref="To"/>. <see cref="From"/> is "auto" or a language code.
+public sealed record TakeTranslation(string From, string To)
+{
+    public Dictionary<string, string> Payload => new() { ["from"] = From, ["to"] = To };
+
+    /// As the HTTP form carries it.
+    public string Json => JsonSerializer.Serialize(Payload);
+}
+
 /// Everything a take needs to be transcribed, fixed when it starts.
 /// The per-take prompt is built on the server from <see cref="TranslateTo"/>, <see cref="CustomPrompt"/> and
 /// <see cref="ActiveApp"/> (Mac: buildEffectivePrompt), so no prompt text is sent from here.
@@ -37,7 +47,11 @@ public sealed record TranscriptionContext(
 
     /// The language the HTTP upload asks for: the target when translating (Mac: performTranscription).
     /// The WebSocket start message always sends the chosen language and asks for the translation with translate_to.
-    public string HttpLanguage => TranslationEnabled ? TranslationLanguage : Language;
+    /// A Translate shortcut take sends the chosen language and <see cref="Translation"/>.
+    public string HttpLanguage => TranslationEnabled && Translation is null ? TranslationLanguage : Language;
+
+    /// Set when the take came from the Translate shortcut.
+    public TakeTranslation? Translation { get; init; }
 
     /// The dictionary as the JSON array the HTTP form carries, or null when there are no entries.
     public string? DictionaryJson => Dictionary.Count == 0 ? null : JsonSerializer.Serialize(Dictionary, Json);

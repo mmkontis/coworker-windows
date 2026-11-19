@@ -120,8 +120,9 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{app}\{#AppExe}"; Parameters: "--background --updated"; Flags: nowait skipifnotsilent
 
 [UninstallRun]
-; Files that are in use cannot be removed: stop the app first.
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "StopCoworker"
+; Files that are in use cannot be removed: stop the app first. Only the copy installed here: a second Coworker
+; started from another folder (a developer's build) is left running.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ""Get-Process -Name Coworker -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like '{app}\*' } | Stop-Process -Force"""; Flags: runhidden; RunOnceId: "StopCoworker"
 
 [Code]
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

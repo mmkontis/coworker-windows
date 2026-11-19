@@ -14,6 +14,9 @@ public sealed record UpdateEngineOptions
     /// Base64 Ed25519 public key that verifies every installer (see installer/README.md).
     public required string PublicKey { get; init; }
 
+    /// More keys that are trusted as well: an installer signed by any one of them is accepted.
+    public IReadOnlyList<string> AdditionalPublicKeys { get; init; } = Array.Empty<string>();
+
     /// Running build number (sparkle:version), what "newer" means.
     public required string CurrentBuild { get; init; }
 
@@ -69,7 +72,7 @@ public sealed class UpdateEngine : IDisposable
 
         var accessor = new FixedAssemblyAccessor(options.CurrentBuild, "Coworker");
         _feedDownloader = new HttpAppCastDownloader(options.UserAgent, options.FeedTimeout);
-        _updater = new SparkleUpdater(options.FeedUrl, new Ed25519DownloadVerifier(options.PublicKey))
+        _updater = new SparkleUpdater(options.FeedUrl, new Ed25519DownloadVerifier(new[] { options.PublicKey }.Concat(options.AdditionalPublicKeys)))
         {
             // We draw the UI ourselves (Views/UpdateWindow); NetSparkle only does the protocol work.
             UIFactory = null,

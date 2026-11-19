@@ -26,8 +26,9 @@ internal enum BarMode
 /// <param name="Enter">0..1 through the entrance: the idle pill growing into the recording pill, the
 /// meter revealed from the centre out. 1 once it has finished (and for any mode change after it).</param>
 /// <param name="Time">Milliseconds on a free-running clock, for the shimmer.</param>
+/// <param name="TranslateTo">A Translate shortcut take: the target language code shown after the meter ("→ EN").</param>
 internal readonly record struct BarFrame(BarMode Mode, double Level, IReadOnlyList<double> BarHeights, double SpinnerDegrees,
-    bool Chat = false, double Enter = 1, long Time = 0);
+    bool Chat = false, double Enter = 1, long Time = 0, string? TranslateTo = null);
 
 /// <summary>
 /// Draws the floating bar (Mac: IdleRecordingView, ActiveRecordingView and TranscribingView in
@@ -52,6 +53,8 @@ internal static class BarRenderer
     private const float BarSpacing = 1.5f;
     private const float RestBarHeight = 2;
     private const int BarCount = 15;
+    private const float BarsToLabel = 6;      // Spacer 6 before the "→ EN" label
+    private const float LabelSize = 11;
 
     private static readonly SKColor Blue = new(0x0A, 0x84, 0xFF);                 // systemBlue, dark appearance
     private static readonly SKColor Yellow = new(0xFF, 0xD6, 0x0A);               // systemYellow, dark appearance
@@ -130,8 +133,13 @@ internal static class BarRenderer
         for (var i = 0; i < BarCount; i++)
             heights[i] = MathF.Max(restHeight, (float)frame.BarHeights[i] * layout.Scale);
 
+        // A Translate shortcut take: "→ EN" after the meter (Mac: ActiveRecordingView).
+        var label = frame.TranslateTo is { Length: > 0 } to ? $"→ {to}" : null;
+        using var labelFont = label == null ? null : new SKFont(SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold), layout.Dip(LabelSize));
+        var labelWidth = label == null || labelFont == null ? 0 : layout.Px(BarsToLabel) + (int)MathF.Ceiling(labelFont.MeasureText(label));
+
         // The pill is as tall as its content, the dot or the tallest meter bar, plus the padding (SwiftUI HStack).
-        var width = 2 * padding + dot + dotToBars + BarCount * barWidth + (BarCount - 1) * (barPitch - barWidth);
+        var width = 2 * padding + dot + dotToBars + BarCount * barWidth + (BarCount - 1) * (barPitch - barWidth) + labelWidth;
         var height = MathF.Max(dot, heights.Max()) + 2 * layout.Px(VerticalPadding);
         var left = (layout.Width - width) / 2;
 
@@ -177,6 +185,15 @@ internal static class BarRenderer
             float x = barsLeft + i * barPitch;
             var bar = new SKRect(x, layout.CenterY - heights[i] / 2, x + barWidth, layout.CenterY + heights[i] / 2);
             canvas.DrawRoundRect(bar, barRadius, barRadius, barPaint);
+        }
+
+        if (label != null && labelFont != null)
+        {
+            var labelLeft = barsLeft + BarCount * barPitch - (barPitch - barWidth) + layout.Px(BarsToLabel);
+            var metrics = labelFont.Metrics;
+            var baseline = layout.CenterY - (metrics.Ascent + metrics.Descent) / 2;
+            using var labelPaint = Fill(White.WithAlpha(Alpha(0.9 * contentAlpha)));
+            canvas.DrawText(label, labelLeft, baseline, SKTextAlign.Left, labelFont, labelPaint);
         }
     }
 

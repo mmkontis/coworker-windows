@@ -31,6 +31,11 @@
 .PARAMETER Unsigned
     Local test run: no Authenticode signing, and a missing/mismatching embedded update key is only a warning.
     Never publish the result.
+.PARAMETER NoAuthenticode
+    A real release without an Authenticode certificate (none exists yet): the exe and the installer are not
+    code-signed, so a first download shows SmartScreen's "Windows protected your PC". Everything else is as
+    strict as a signed release: the Ed25519 update signature is made and checked, and the key must be one the
+    app trusts. Updates are not affected (the updater checks the Ed25519 signature and starts the installer itself).
 .PARAMETER Critical
     Marks the release as a required update (sparkle:criticalUpdate): running apps show "Update Required".
 .PARAMETER InstallerPath
@@ -68,6 +73,7 @@ param(
     [string]$BaseUrl = $env:COWORKER_INSTALLER_BASE_URL,
     [string]$InstallerPath,
     [switch]$Unsigned,
+    [switch]$NoAuthenticode,
     [switch]$Critical,
     [switch]$UpdateAppcast
 )
@@ -124,12 +130,16 @@ if (-not (Test-Path -LiteralPath $AppcastPath)) { Stop-Release "Expected the Win
 # ---------------------------------------------------------------------------------------------------------------
 
 Write-Step 'Reading version from Coworker.csproj'
-$json = & dotnet msbuild $Csproj -nologo "-p:Platform=$Platform" -getProperty:AppVersion -getProperty:AppBuild -getProperty:UpdatePublicKey
+$json = & dotnet msbuild $Csproj -nologo "-p:Platform=$Platform" -getProperty:AppVersion -getProperty:AppBuild -getProperty:UpdatePublicKey -getProperty:UpdatePublicKeySecondary
 if ($LASTEXITCODE -ne 0) { Stop-Release 'dotnet msbuild could not read Coworker.csproj (is the .NET 9 SDK installed?).' }
 $props = ($json | Out-String | ConvertFrom-Json).Properties
 $Version = $props.AppVersion
 $Build = $props.AppBuild
 $EmbeddedKey = if ($props.PSObject.Properties['UpdatePublicKey']) { [string]$props.UpdatePublicKey } else { '' }
+# Every key the app trusts: the main one (the Mac's Sparkle key) and the Windows release PC's own.
+$TrustedKeys = @($EmbeddedKey)
+if ($props.PSObject.Properties['UpdatePublicKeySecondary']) { $TrustedKeys += [string]$props.UpdatePublicKeySecondary }
+$TrustedKeys = @($TrustedKeys | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { Stop-Release "AppVersion '$Version' in Coworker.csproj must be three numeric parts, like 1.2.0." }
 if ($Build -notmatch '^\d+$') { Stop-Release "AppBuild '$Build' in Coworker.csproj must be an integer." }
 Write-Note "Version $Version, build $Build ($Arch)"
@@ -163,8 +173,8 @@ if (-not $EmbeddedKey) {
     $problem = 'Coworker.csproj has no UpdatePublicKey: apps built now cannot verify updates, so updating would be switched off.'
     if ($Unsigned) { Write-Warn $problem } else { Stop-Release "$problem`n   Set <UpdatePublicKey>$signingPublicKey</UpdatePublicKey>." }
 }
-elseif ($EmbeddedKey.Trim() -ne $signingPublicKey) {
-    $problem = 'The public key in Coworker.csproj does not belong to the signing key: installed apps would reject this update.'
+elseif ($TrustedKeys -notcontains $signingPublicKey) {
+    $problem = 'Neither public key in Coworker.csproj (UpdatePublicKey, UpdatePublicKeySecondary) belongs to the signing key: installed apps would reject this update.'
     if ($Unsigned) { Write-Warn $problem } else { Stop-Release $problem }
 }
 else {
@@ -191,6 +201,10 @@ function Find-SignTool {
 function Invoke-CodeSign([string[]]$Files) {
     if ($Unsigned) {
         Write-Warn "-Unsigned: not Authenticode-signing $($Files.Count) file(s). Do not publish this build."
+        return
+    }
+    if ($NoAuthenticode) {
+        Write-Warn "-NoAuthenticode: $($Files.Count) file(s) are not code-signed. A first download will show SmartScreen's warning."
         return
     }
 
@@ -221,7 +235,7 @@ function Invoke-CodeSign([string[]]$Files) {
             if ($env:COWORKER_SIGN_PFX_PASSWORD) { $arguments += @('/p', $env:COWORKER_SIGN_PFX_PASSWORD) }
         }
         else {
-            Stop-Release "No Authenticode signing identity configured. Set COWORKER_SIGN_COMMAND, COWORKER_SIGN_TS_DLIB + COWORKER_SIGN_TS_METADATA, COWORKER_SIGN_CERT_SHA1 or COWORKER_SIGN_PFX (see installer\README.md), or pass -Unsigned for a local test build."
+            Stop-Release "No Authenticode signing identity configured. Set COWORKER_SIGN_COMMAND, COWORKER_SIGN_TS_DLIB + COWORKER_SIGN_TS_METADATA, COWORKER_SIGN_CERT_SHA1 or COWORKER_SIGN_PFX (see installer\README.md), pass -NoAuthenticode to release without a certificate, or -Unsigned for a local test build."
         }
 
         Invoke-Native $signtool ($arguments + @($file)) "Signing $(Split-Path -Leaf $file)"

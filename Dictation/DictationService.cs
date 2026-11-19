@@ -81,9 +81,28 @@ public sealed class DictationService
             if (AppSettings.Instance.ChatModeEnabled) Begin(DictationMode.Chat);
         };
         hotkeys.ChatKeyUp += () => End(DictationMode.Chat);
+        // Translate (Mac: the translate hotkey target): a dictation take the server translates. Its own
+        // release ends it, so it holds the take apart from the dictation shortcut.
+        var holdingTranslate = false;
+        hotkeys.TranslateKeyDown += () =>
+        {
+            var settings = AppSettings.Instance;
+            if (!settings.TranslateShortcutEnabled || controller.IsCaptureActive) return;
+            holding = null;
+            holdingTranslate = true;
+            bar.PlaceOnCursorDisplay();
+            controller.Start(DictationMode.Dictation, new TakeTranslation(settings.TranslateFrom, settings.TranslateTo));
+        };
+        hotkeys.TranslateKeyUp += () =>
+        {
+            if (!holdingTranslate) return;
+            holdingTranslate = false;
+            _ = controller.StopAsync();
+        };
         hotkeys.CancelPressed += () =>
         {
             holding = null;
+            holdingTranslate = false;
             controller.Cancel();
         };
 
@@ -100,14 +119,19 @@ public sealed class DictationService
         {
             hotkeys.CancelArmed = controller.IsCancelable;
             if (state == DictationState.Starting) VoiceCommandService.Shared.RefreshIfNeeded();
-            if (state == DictationState.Idle) holding = null;
+            if (state == DictationState.Idle)
+            {
+                holding = null;
+                holdingTranslate = false;
+            }
             bar.SetMode(state switch
             {
                 DictationState.Starting => BarMode.Starting,
                 DictationState.Recording => BarMode.Recording,
                 DictationState.Transcribing => BarMode.Transcribing,
                 _ => BarMode.Idle,
-            }, chat: controller.Mode == DictationMode.Chat);
+            }, chat: controller.Mode == DictationMode.Chat,
+               translateTo: state is DictationState.Starting or DictationState.Recording ? controller.Translation?.To : null);
         };
 
         _ = RuntimeConfigService.Shared.FetchAndApplyOnLaunchAsync();

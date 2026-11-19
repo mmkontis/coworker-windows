@@ -63,6 +63,9 @@ public sealed class DictationController
     /// A take is being opened or recorded: no keys may be sent to other apps now.
     public bool IsCaptureActive => _take != null;
 
+    /// The Translate shortcut's languages while such a take records, for the bar's "→ EN" (Mac: activeTranslation).
+    public TakeTranslation? Translation => _take?.Context.Translation;
+
     /// Input level 0..1 of the take being recorded; read by the bar's animation.
     public float Level => _level;
 
@@ -93,7 +96,8 @@ public sealed class DictationController
     // ===== Start =====
 
     /// The shortcut went down: open the microphone and start listening.
-    public void Start(DictationMode mode = DictationMode.Dictation)
+    /// <param name="translation">Set for a Translate shortcut take (Mac: activeTranslation).</param>
+    public void Start(DictationMode mode = DictationMode.Dictation, TakeTranslation? translation = null)
     {
         if (_take != null) return;   // already starting or recording
 
@@ -128,6 +132,7 @@ public sealed class DictationController
         var context = BuildContext(settings, mode) with
         {
             FieldRead = mode == DictationMode.Dictation ? _paster.ReadTakeFieldAsync() : null,
+            Translation = mode == DictationMode.Dictation ? translation : null,
         };
         var engine = TranscriptionEngines.For(context);
         var take = _take = new Take(context, engine.OpenStream(context), mode);

@@ -50,6 +50,7 @@ internal sealed class FloatingBar : IDisposable
     private IntPtr _hwnd;
     private BarMode _mode;
     private bool _chat;
+    private volatile string? _translateTo;
     private long _lastBarTick;
     private double _scale = 1;
     private int _x, _y, _width, _height;
@@ -80,7 +81,12 @@ internal sealed class FloatingBar : IDisposable
     public BarPlacement? Placement => _placement;
 
     /// <param name="chat">A chat-completion take: the bar turns yellow.</param>
-    public void SetMode(BarMode mode, bool chat = false) => Post(CmdMode, (IntPtr)((int)mode | (chat ? ChatFlag : 0)));
+    /// <param name="translateTo">A Translate shortcut take: the language shown after the meter ("→ EN").</param>
+    public void SetMode(BarMode mode, bool chat = false, string? translateTo = null)
+    {
+        _translateTo = translateTo?.ToUpperInvariant();
+        Post(CmdMode, (IntPtr)((int)mode | (chat ? ChatFlag : 0)));
+    }
 
     private const int ChatFlag = 0x100;
 
@@ -285,7 +291,7 @@ internal sealed class FloatingBar : IDisposable
         }
     }
 
-    private BarFrame BuildFrame(long now) => new(_mode, _levelShown, _barsShown, now % 1000 / 1000.0 * 360, _chat, Math.Clamp((now - _enterStartedAt) / EnterMs, 0, 1), now);
+    private BarFrame BuildFrame(long now) => new(_mode, _levelShown, _barsShown, now % 1000 / 1000.0 * 360, _chat, Math.Clamp((now - _enterStartedAt) / EnterMs, 0, 1), now, _translateTo);
 
     private void Render()
     {

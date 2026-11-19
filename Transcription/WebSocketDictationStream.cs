@@ -222,6 +222,7 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
         if (_context.TranslateTo is { } translateTo) message["translate_to"] = translateTo;
         if (_context.CustomPrompt.Length > 0) message["custom_prompt"] = _context.CustomPrompt;
         if (_context.Dictionary.Count > 0) message["dictionary"] = _context.Dictionary;
+        if (_context.Translation is { } translation) message["translate"] = translation.Payload;
 
         _ = SendStartAsync(message);
     }

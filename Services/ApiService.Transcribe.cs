@@ -76,6 +76,8 @@ public partial class ApiService
         // No "prompt": the server builds it from translate_to, custom_prompt and active_app.
         if (context.TranslateTo is { } translateTo) AddField("translate_to", translateTo);
         if (context.CustomPrompt.Length > 0) AddField("custom_prompt", context.CustomPrompt);
+        // The Translate shortcut: the server's translation model writes the take in the chosen language.
+        if (context.Translation is { } translation) AddField("translate", translation.Json);
         if (context.TextRules) AddField("text_rules", "true");
         if (context.DictionaryJson is { } dictionary) AddField("dictionary", dictionary);
         // The focused field as JSON (label, placeholder, id, input type, role; never its value). The HTTP

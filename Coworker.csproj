@@ -26,8 +26,8 @@
                     installer\create_installer.ps1 (dotnet msbuild -getProperty). CI can override:
                     dotnet publish -p:AppVersion=1.2.0 -p:AppBuild=7 -->
   <PropertyGroup>
-    <AppVersion>1.0.0</AppVersion>
-    <AppBuild>1</AppBuild>
+    <AppVersion>1.0.1</AppVersion>
+    <AppBuild>2</AppBuild>
     <Version>$(AppVersion)</Version>
     <AssemblyVersion>$(AppVersion).$(AppBuild)</AssemblyVersion>
     <FileVersion>$(AppVersion).$(AppBuild)</FileVersion>
@@ -45,9 +45,17 @@
        the private key stays outside the repo. CI can pass it: -p:UpdatePublicKey=... -->
   <PropertyGroup>
     <UpdatePublicKey>znsAUVaB3hZZuQe+JLXuGVfUMksPvXRpShdnNyMvYK4=</UpdatePublicKey>
+    <!-- A second key the app trusts as well. UpdatePublicKey is the Mac's Sparkle key, whose private half is on
+         the release Mac (installer\sign_update_mac.py). This one belongs to the key kept on the Windows release
+         PC (%LOCALAPPDATA%\Coworker\update-signing, made with UpdateSigner keygen), so a release can be signed
+         on either machine. An installer signed by either key is accepted; nothing else is. -->
+    <UpdatePublicKeySecondary>Psd+eKqHYIno/36CHZJTGKmGu4eVbL73elSkGKkGim4=</UpdatePublicKeySecondary>
   </PropertyGroup>
   <ItemGroup Condition="'$(UpdatePublicKey)' != ''">
     <AssemblyMetadata Include="UpdatePublicKey" Value="$(UpdatePublicKey)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UpdatePublicKeySecondary)' != ''">
+    <AssemblyMetadata Include="UpdatePublicKeySecondary" Value="$(UpdatePublicKeySecondary)" />
   </ItemGroup>
 
   <ItemGroup>

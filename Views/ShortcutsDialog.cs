@@ -11,7 +11,7 @@ namespace Coworker.Views;
 
 /// <summary>
 /// The voice shortcuts, one mode per row, opened from the shortcut card above the account in the
-/// sidebar: Dictation, Chat completion, and Clipboard history when that feature is on. Each row records
+/// sidebar: Dictation, Chat completion, Translate, and Clipboard history when that feature is on. Each row records
 /// its shortcut in place (holds such as "Ctrl+Shift" for the voice modes, modifier + key for the
 /// clipboard). Two modes can't share a shortcut: the one being recorded says so and keeps listening.
 /// </summary>
@@ -25,6 +25,7 @@ public static class ShortcutsDialog
     private const string MicGlyph = "";
     private const string ChatGlyph = "";
     private const string ClipboardGlyph = "";
+    private const string TranslateGlyph = "\uF2B7";   // Segoe Fluent Icons: Translate
 
     private static bool _open;
 
@@ -67,12 +68,14 @@ public static class ShortcutsDialog
         var dictation = Recorder(settings.DictationShortcut, allowModifierOnly: true, "Dictation shortcut");
         var chat = Recorder(settings.ChatShortcut, allowModifierOnly: true, "Chat completion shortcut");
         var clipboard = Recorder(settings.ClipboardShortcut, allowModifierOnly: false, "Clipboard shortcut");
+        var translate = Recorder(settings.TranslateShortcut, allowModifierOnly: true, "Translate shortcut");
 
         // Every other mode's shortcut, to refuse a duplicate.
         string? Clash(ShortcutRecorder self, string candidate)
         {
             if (self != dictation && Same(candidate, settings.DictationShortcut)) return "Dictation";
             if (self != chat && Same(candidate, settings.ChatShortcut)) return "Chat completion";
+            if (self != translate && settings.TranslateShortcutEnabled && Same(candidate, settings.TranslateShortcut)) return "Translate";
             if (self != clipboard && settings.ClipboardHistoryEnabled && Same(candidate, settings.ClipboardShortcut)) return "Clipboard";
             return null;
         }
@@ -96,9 +99,12 @@ public static class ShortcutsDialog
         Wire(dictation, value => settings.DictationShortcut = value, () => settings.DictationShortcut);
         Wire(chat, value => settings.ChatShortcut = value, () => settings.ChatShortcut);
         Wire(clipboard, value => settings.ClipboardShortcut = value, () => settings.ClipboardShortcut);
+        Wire(translate, value => settings.TranslateShortcut = value, () => settings.TranslateShortcut);
 
         rows.Children.Add(Row(MicGlyph, DictationColor, "Dictation", "Speak, and your words are typed where you are", dictation));
         rows.Children.Add(Row(ChatGlyph, ChatColor, "Chat completion", "Ask out loud, and the AI's answer is pasted", chat));
+        rows.Children.Add(Row(TranslateGlyph, DictationColor, "Translate", "Speak, and your words are typed in another language", translate));
+        rows.Children.Add(TranslateOptions(settings, translate));
         if (settings.ClipboardHistoryEnabled)
             rows.Children.Add(Row(ClipboardGlyph, ClipboardColor, "Clipboard history", "Opens everything you copied recently", clipboard));
 
@@ -108,14 +114,73 @@ public static class ShortcutsDialog
             settings.DictationShortcut = AppSettings.DefaultDictationShortcut;
             settings.ChatShortcut = AppSettings.DefaultChatShortcut;
             settings.ClipboardShortcut = AppSettings.DefaultClipboardShortcut;
+            settings.TranslateShortcut = AppSettings.DefaultTranslateShortcut;
             settings.Save();
             GlobalHotkeyService.Instance?.RegisterAllHotkeys();
             dictation.Shortcut = settings.DictationShortcut;
             chat.Shortcut = settings.ChatShortcut;
             clipboard.Shortcut = settings.ClipboardShortcut;
+            translate.Shortcut = settings.TranslateShortcut;
         };
         rows.Children.Add(reset);
         return rows;
+    }
+
+    /// The Translate shortcut is off until turned on (Mac: Settings > Voice Shortcuts > Translate Shortcut),
+    /// then the take goes from <see cref="AppSettings.TranslateFrom"/> into <see cref="AppSettings.TranslateTo"/>.
+    private static UIElement TranslateOptions(AppSettings settings, ShortcutRecorder recorder)
+    {
+        var enabled = new ToggleSwitch { IsOn = settings.TranslateShortcutEnabled, OnContent = "On", OffContent = "Off", MinWidth = 0 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(enabled, "Translate shortcut on");
+        var from = LanguageCombo("From", LanguageLists.TranslateFrom, settings.TranslateFrom);
+        var to = LanguageCombo("To", LanguageLists.TranslateTo, settings.TranslateTo);
+
+        void Sync()
+        {
+            recorder.IsEnabled = from.IsEnabled = to.IsEnabled = settings.TranslateShortcutEnabled;
+        }
+        Sync();
+
+        enabled.Toggled += (_, _) =>
+        {
+            settings.TranslateShortcutEnabled = enabled.IsOn;
+            settings.Save();
+            Sync();
+            GlobalHotkeyService.Instance?.RegisterAllHotkeys();
+        };
+        from.SelectionChanged += (_, _) =>
+        {
+            if (from.SelectedValue is not string code) return;
+            settings.TranslateFrom = code;
+            settings.Save();
+        };
+        to.SelectionChanged += (_, _) =>
+        {
+            if (to.SelectedValue is not string code) return;
+            settings.TranslateTo = code;
+            settings.Save();
+        };
+
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(56, -4, 0, 4) };
+        panel.Children.Add(enabled);
+        panel.Children.Add(from);
+        panel.Children.Add(to);
+        return panel;
+    }
+
+    private static ComboBox LanguageCombo(string header, IReadOnlyList<LanguageItem> languages, string selected)
+    {
+        var combo = new ComboBox
+        {
+            Header = header,
+            MinWidth = 140,
+            DisplayMemberPath = "Name",
+            SelectedValuePath = "Code",
+            ItemsSource = languages,
+            SelectedValue = languages.Any(l => l.Code == selected) ? selected : languages[0].Code,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(combo, $"Translate {header.ToLowerInvariant()}");
+        return combo;
     }
 
     private static ShortcutRecorder Recorder(string shortcut, bool allowModifierOnly, string name)

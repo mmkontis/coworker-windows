@@ -28,6 +28,7 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
     private readonly ManualResetEventSlim _ready = new(false);
     private readonly HotkeyStateMachine _machine;
     private readonly HotkeyStateMachine _chatMachine;   // the chat-completion shortcut, on its own timers
+    private readonly HotkeyStateMachine _translateMachine;   // the Translate shortcut, on its own timers
     private readonly InputNative.HookProc _keyboardProc;
     private readonly InputNative.HookProc _mouseProc;
     private readonly RawWindowNative.WndProc _windowProc;
@@ -46,6 +47,7 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
         _machine = new HotkeyStateMachine(this, OnAction, () => _cancelArmed);
         // Escape is the dictation machine's job (it cancels whichever take is running), so never armed here.
         _chatMachine = new HotkeyStateMachine(new TimerOffsetPlatform(this, ChatTimerOffset), OnChatAction, () => false);
+        _translateMachine = new HotkeyStateMachine(new TimerOffsetPlatform(this, TranslateTimerOffset), OnTranslateAction, () => false);
         _keyboardProc = KeyboardProc;
         _mouseProc = MouseProc;
         _windowProc = WindowProc;
@@ -73,6 +75,12 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
 
     /// The chat-completion shortcut was released (UI thread).
     public event Action? ChatKeyUp;
+
+    /// The Translate shortcut went down (UI thread).
+    public event Action? TranslateKeyDown;
+
+    /// The Translate shortcut was released (UI thread).
+    public event Action? TranslateKeyUp;
 
     /// Escape only cancels while a take is in flight; the dictation controller keeps this current.
     public bool CancelArmed
@@ -138,8 +146,10 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
     void IHotkeyPlatform.StopTimer(HotkeyTimer timer) =>
         InputNative.KillTimer(_window, (UIntPtr)((int)timer + 1));
 
-    // Timer ids 1-3 belong to the dictation machine, ChatTimerOffset + 1.. to the chat one.
+    // Timer ids 1-3 belong to the dictation machine, ChatTimerOffset + 1.. to the chat one,
+    // TranslateTimerOffset + 1.. to the Translate one.
     private const int ChatTimerOffset = 10;
+    private const int TranslateTimerOffset = 20;
 
     private sealed class TimerOffsetPlatform(GlobalHotkeyService host, int offset) : IHotkeyPlatform
     {
@@ -190,7 +200,8 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
                 return IntPtr.Zero;
             case InputNative.WM_TIMER:
                 var id = (int)wParam;
-                if (id > ChatTimerOffset) _chatMachine.OnTimer((HotkeyTimer)(id - ChatTimerOffset - 1));
+                if (id > TranslateTimerOffset) _translateMachine.OnTimer((HotkeyTimer)(id - TranslateTimerOffset - 1));
+                else if (id > ChatTimerOffset) _chatMachine.OnTimer((HotkeyTimer)(id - ChatTimerOffset - 1));
                 else _machine.OnTimer((HotkeyTimer)(id - 1));
                 return IntPtr.Zero;
             case CmdApply:
@@ -214,6 +225,7 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
         {
             _machine.Configure(HotkeyShortcut.None);
             _chatMachine.Configure(HotkeyShortcut.None);
+            _translateMachine.Configure(HotkeyShortcut.None);
             DebugLog.Write($"Hotkeys suspended while a shortcut is recorded ({_suspendCount})");
             return;
         }
@@ -239,12 +251,20 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
             : HotkeyShortcut.None;
         _chatMachine.Configure(chat);
 
+        // The Translate shortcut (Mac: TranslateShortcutSettings): off until turned on, and when it collides.
+        var translate = settings.TranslateShortcutEnabled
+            && HotkeyShortcut.TryParse(settings.TranslateShortcut, out var translateParsed) && translateParsed.IsValid
+            && translateParsed != dictation && translateParsed != chat
+            ? translateParsed
+            : HotkeyShortcut.None;
+        _translateMachine.Configure(translate);
+
         if (HotkeyShortcut.TryParse(settings.ClipboardShortcut, out var clipboard) && clipboard.Vk != 0 && clipboard.Modifiers != ShortcutModifiers.None &&
             !InputNative.RegisterHotKey(_window, ClipboardHotkeyId, (uint)clipboard.Modifiers | MOD_NOREPEAT, clipboard.Vk))
         {
             DebugLog.Write($"Clipboard shortcut {clipboard} is in use by another app (error {Marshal.GetLastWin32Error()})");
         }
-        DebugLog.Write($"Hotkeys applied: dictation={dictation} chat={(chat == HotkeyShortcut.None ? "off" : chat)} clipboard={settings.ClipboardShortcut}");
+        DebugLog.Write($"Hotkeys applied: dictation={dictation} chat={(chat == HotkeyShortcut.None ? "off" : chat)} translate={(translate == HotkeyShortcut.None ? "off" : translate)} clipboard={settings.ClipboardShortcut}");
     }
 
     private void ApplyObserver()
@@ -293,6 +313,23 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
         }
     }
 
+    private void OnTranslateAction(HotkeyAction action)
+    {
+        DebugLog.Write($"Translate hotkey action: {action}");
+        switch (action)
+        {
+            case HotkeyAction.Start:
+                UiThread.Post(() => TranslateKeyDown?.Invoke());
+                break;
+            case HotkeyAction.Stop:
+                UiThread.Post(() => TranslateKeyUp?.Invoke());
+                break;
+            case HotkeyAction.Cancel:   // a slow chord such as Alt+Win+R: drop the take it started
+                UiThread.Post(() => CancelPressed?.Invoke());
+                break;
+        }
+    }
+
     private IntPtr KeyboardProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0 && _suspendCount == 0)
@@ -310,14 +347,17 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
 
                 var swallowDictation = _machine.OnKey(vk, isDown, injected);
                 var swallowChat = _chatMachine.OnKey(vk, isDown, injected);
-                if (swallowDictation || swallowChat) return (IntPtr)1;
+                var swallowTranslate = _translateMachine.OnKey(vk, isDown, injected);
+                if (swallowDictation || swallowChat || swallowTranslate) return (IntPtr)1;
                 if (!injected) Observe(false, vk, isDown);
-                if (!isDown && !injected && vk is InputNative.VK_LWIN or InputNative.VK_RWIN && (_machine.WinKeyUsed || _chatMachine.WinKeyUsed))
+                if (!isDown && !injected && vk is InputNative.VK_LWIN or InputNative.VK_RWIN
+                    && (_machine.WinKeyUsed || _chatMachine.WinKeyUsed || _translateMachine.WinKeyUsed))
                 {
                     // A hold that used the Windows key would open the Start menu when it goes up. A key
                     // in between stops that, so swallow the release and send it again after the mask key.
                     _machine.WinKeyUsed = false;
                     _chatMachine.WinKeyUsed = false;
+                    _translateMachine.WinKeyUsed = false;
                     InputNative.Send((InputNative.VK_UNASSIGNED, false), (InputNative.VK_UNASSIGNED, true), ((ushort)vk, true));
                     return (IntPtr)1;
                 }

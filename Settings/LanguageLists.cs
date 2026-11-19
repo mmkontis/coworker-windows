@@ -99,4 +99,12 @@ public static class LanguageLists
         new("cy", "Welsh"),
         new("hy", "Armenian"),
     };
+
+    /// The Translate shortcut's source languages: Auto, then every Translation language.
+    public static IReadOnlyList<LanguageItem> TranslateFrom { get; } =
+        new[] { new LanguageItem("auto", "Auto") }.Concat(Translation).ToArray();
+
+    /// The Translate shortcut's targets: every Translation language.
+    public static IReadOnlyList<LanguageItem> TranslateTo { get; } =
+        Transcription.TranslationLanguages.Targets.Select(l => new LanguageItem(l.Code, l.Name)).ToArray();
 }

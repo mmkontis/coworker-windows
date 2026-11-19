@@ -14,36 +14,60 @@ namespace Coworker.Services.Updates;
 /// Requires a valid Ed25519 signature on every installer (NetSparkle's own OnlyVerifySoftwareDownloads
 /// mode would accept an item with no signature at all) but, like the Mac Sparkle setup, does not
 /// require the feed itself to be signed: an empty feed signature is accepted, a present one must verify.
+/// More than one public key may be trusted (the Mac's Sparkle key and the Windows release PC's key): a signature
+/// counts when any one of them verifies it.
 /// </summary>
 internal sealed class Ed25519DownloadVerifier : ISignatureVerifier
 {
-    private readonly Ed25519Checker _strict;
+    private readonly Ed25519Checker[] _strict;
 
-    public Ed25519DownloadVerifier(string publicKeyBase64)
+    public Ed25519DownloadVerifier(string publicKeyBase64) : this(new[] { publicKeyBase64 }) { }
+
+    public Ed25519DownloadVerifier(IEnumerable<string> publicKeysBase64)
     {
         // Strict makes AppCastHelper drop feed items without a signature and reject unsigned downloads.
-        _strict = new Ed25519Checker(SecurityMode.Strict, publicKey: publicKeyBase64, publicKeyFile: null,
-            readFileBeingVerifiedInChunks: true);
+        _strict = publicKeysBase64
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Select(key => key.Trim())
+            .Distinct()
+            .Select(key => new Ed25519Checker(SecurityMode.Strict, publicKey: key, publicKeyFile: null,
+                readFileBeingVerifiedInChunks: true))
+            .ToArray();
     }
 
     public SecurityMode SecurityMode
     {
-        get => _strict.SecurityMode;
-        set => _strict.SecurityMode = value;
+        get => _strict.Length > 0 ? _strict[0].SecurityMode : SecurityMode.Strict;
+        set
+        {
+            foreach (var checker in _strict) checker.SecurityMode = value;
+        }
     }
 
-    public bool HasValidKeyInformation() => _strict.HasValidKeyInformation();
+    public bool HasValidKeyInformation() => _strict.Any(checker => checker.HasValidKeyInformation());
 
     /// Used for the feed (and release notes): unsigned is fine, signed must be valid.
     public ValidationResult VerifySignature(string signature, byte[] dataToVerify) =>
-        string.IsNullOrWhiteSpace(signature) ? ValidationResult.Unchecked : _strict.VerifySignature(signature, dataToVerify);
+        string.IsNullOrWhiteSpace(signature) ? ValidationResult.Unchecked : AnyKey(checker => checker.VerifySignature(signature, dataToVerify));
 
     public ValidationResult VerifySignatureOfString(string signature, string dataToVerify) =>
-        string.IsNullOrWhiteSpace(signature) ? ValidationResult.Unchecked : _strict.VerifySignatureOfString(signature, dataToVerify);
+        string.IsNullOrWhiteSpace(signature) ? ValidationResult.Unchecked : AnyKey(checker => checker.VerifySignatureOfString(signature, dataToVerify));
 
     /// Used for the installer: always required.
     public ValidationResult VerifySignatureOfFile(string signature, string binaryPath) =>
-        _strict.VerifySignatureOfFile(signature, binaryPath);
+        AnyKey(checker => checker.VerifySignatureOfFile(signature, binaryPath));
+
+    /// Valid as soon as one trusted key verifies; otherwise what the last key said (Invalid when there is none).
+    private ValidationResult AnyKey(Func<Ed25519Checker, ValidationResult> verify)
+    {
+        var result = ValidationResult.Invalid;
+        foreach (var checker in _strict)
+        {
+            result = verify(checker);
+            if (result == ValidationResult.Valid) return result;
+        }
+        return result;
+    }
 }
 
 /// <summary>Fetches the feed with a hard timeout and no caching (Mac: URLRequest .reloadIgnoringLocalCacheData, 5 s).</summary>
