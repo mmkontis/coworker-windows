@@ -1,9 +1,10 @@
 # Coworker for Windows: end-to-end test
 
 The real, published `Coworker.exe` dictating into Notepad, the way a user does it. It needs Windows with an audio
-device. GitHub used to run it on every push that changed the Windows app (`.github/workflows/coworker-windows-e2e.yml`,
-not used since 10 Dec 2026); until a Windows build machine is chosen (`scripts/ci/WINDOWS.md`) it runs on a Windows PC
-by hand.
+device, so it runs on GitHub's free Windows runners in the public mirror `mmkontis/coworker-windows`
+(`.github/workflows/e2e.yml` in this folder), on every push there. `scripts/ci/windows-mirror.mjs` in the monorepo
+pushes this folder's history to the mirror after each change on main; the fake server's model list is
+`models.baseline.json` next to this file, a copy of `Humanlike-node/plugins/coworker/models.baseline.json`.
 
 | Step | How |
 |---|---|

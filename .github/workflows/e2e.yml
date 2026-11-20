@@ -1,0 +1,85 @@
+# End-to-end test of Coworker for Windows as a user uses it, on GitHub's free Windows runners.
+#
+# This file does nothing inside the HumanlikeAI monorepo (GitHub only reads the .github folder at a repository's
+# root). installer/public_build.sh copies this folder to the public repository mmkontis/coworker-windows, where it
+# is the root, and there this workflow runs on every push, next to build.yml. It is the mirror's copy of the
+# monorepo's .github/workflows/coworker-windows-e2e.yml, with paths from this folder:
+#
+#   - installs a virtual microphone (VB-CABLE), starts the Windows audio service and allows microphone access;
+#   - publishes the real app (Release x64) and starts it signed in against a fake Coworker server on localhost;
+#   - types into Notepad with real key presses, holds Ctrl+Shift, plays a recorded voice into the virtual
+#     microphone and lets go; the app records, streams the audio, gets the transcript and pastes it;
+#   - reads Notepad back through UI Automation and checks the text and the audio the server received;
+#   - films the screen with ffmpeg. Artifacts: screen.mp4, a screenshot per case, the recorded audio as WAV,
+#     the app's debug.log and the server log.
+#
+# No secret is used or needed. The fake server lists the models in tests/E2E/models.baseline.json, which
+# public_build.sh copies from Humanlike-node/plugins/coworker (without it the list is empty).
+# The harness is tests/E2E (README.md there).
+name: Coworker Windows end-to-end
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      E2E_OUT: ${{ github.workspace }}\e2e-output
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      # Starts the audio service, allows microphone access (LetAppsAccessMicrophone) and installs VB-CABLE:
+      # "CABLE Input" (a speaker) is wired to "CABLE Output" (the only microphone on the machine).
+      - name: Virtual microphone (VB-CABLE)
+        uses: AlekseyMartynov/action-vbcable-win@6ec0facd8780f0f463d7dc2fcfd630e06eb1fc0b
+
+      - name: Screen recorder (ffmpeg)
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          ffmpeg -hide_banner -version | Select-Object -First 1
+
+      - name: Publish the app (Release x64)
+        run: dotnet publish Coworker.csproj -c Release -p:Platform=x64 "-p:PublishDir=$env:RUNNER_TEMP\coworker-app\" -v minimal
+
+      - name: Build the test
+        working-directory: tests/E2E
+        run: dotnet build -c Release -v minimal
+
+      - name: Dictate into Notepad
+        working-directory: tests/E2E
+        run: |
+          $testArgs = @('--app', "$env:RUNNER_TEMP\coworker-app\Coworker.exe", '--out', $env:E2E_OUT)
+          $models = Join-Path $env:GITHUB_WORKSPACE 'tests\E2E\models.baseline.json'
+          if (Test-Path $models) { $testArgs += @('--models', $models) }
+          else { Write-Warning 'tests/E2E/models.baseline.json is missing: the fake server lists no models.' }
+          dotnet run -c Release --no-build -- @testArgs
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: coworker-windows-e2e-${{ github.run_number }}
+          path: ${{ env.E2E_OUT }}
+          retention-days: 14
+          if-no-files-found: warn
