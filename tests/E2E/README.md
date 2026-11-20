@@ -1,7 +1,9 @@
 # Coworker for Windows: end-to-end test
 
 The real, published `Coworker.exe` dictating into Notepad, the way a user does it. GitHub runs it on every push
-that changes the Windows app (`.github/workflows/coworker-windows-e2e.yml`).
+that changes the Windows app (`.github/workflows/coworker-windows-e2e.yml`), and on every push to the public mirror
+`mmkontis/coworker-windows` (`.github/workflows/e2e.yml` in the Windows folder; `installer/public_build.sh` pushes
+there and copies `models.baseline.json` next to this file for the fake server).
 
 | Step | How |
 |---|---|
