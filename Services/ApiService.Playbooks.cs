@@ -11,26 +11,26 @@ public partial class ApiService
 {
     public async Task<List<PlaybookItem>> GetPlaybooks()
     {
-        var response = await _api.GetAsync<PlaybookListResponse>("/coworker/playbooks", ApiRequestOptions.ViaWebProxy);
+        var response = await _api.GetAsync<PlaybookListResponse>(CoworkerApiV1.PlaybooksList);
         return response.Playbooks?.Select(ToItem).ToList() ?? new();
     }
 
     public async Task<PlaybookItem?> CreatePlaybook(string title, string content, string category)
     {
         var body = new { name = title, description = string.IsNullOrEmpty(content) ? null : content };
-        var response = await _api.SendJsonAsync<PlaybookResponse>(HttpMethod.Post, "/coworker/playbooks", body);
+        var response = await _api.SendJsonAsync<PlaybookResponse>(HttpMethod.Post, CoworkerApiV1.PlaybooksCreate, body);
         return response.Playbook == null ? null : ToItem(response.Playbook);
     }
 
     public async Task UpdatePlaybook(string id, string title, string content, string category)
     {
-        await _api.SendAsync(HttpMethod.Put, $"/coworker/playbooks/{Uri.EscapeDataString(id)}",
+        await _api.SendAsync(HttpMethod.Put, CoworkerApiV1.PlaybooksUpdate(id),
             ApiClient.JsonBody(new { name = title, description = content }));
     }
 
     public async Task DeletePlaybook(string id)
     {
-        await _api.SendAsync(HttpMethod.Delete, $"/coworker/playbooks/{Uri.EscapeDataString(id)}");
+        await _api.SendAsync(HttpMethod.Delete, CoworkerApiV1.PlaybooksDelete(id));
     }
 
     private static PlaybookItem ToItem(PlaybookDto p)

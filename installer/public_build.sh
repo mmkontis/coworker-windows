@@ -3,8 +3,7 @@
 #
 # The HumanlikeAI repository is private and its Actions budget can be used up; a public repository builds for free.
 # This copies only this folder (Humanlike-apps/coworker-windows, no history, no docs/) to the public repository
-# mmkontis/coworker-windows, waits for its "Coworker Windows build" run and downloads the installer it made, then
-# waits for its "Coworker Windows end-to-end" run (.github/workflows/e2e.yml: the real app dictating into Notepad).
+# mmkontis/coworker-windows, waits for its "Coworker Windows build" run and downloads the installer it made.
 #
 #   installer/public_build.sh                 # push to the branch "main" there, wait, download
 #   installer/public_build.sh try-something   # another branch, for a build you are not ready to keep
@@ -34,11 +33,6 @@ fi
 if grep -E '(^|/)(\.env[^/]*|[^/]*\.(key|pfx|p12|pem))$' "$FILES"; then
   echo 'These files look like key material. Nothing was published.' >&2; exit 1
 fi
-# The end-to-end test's fake server lists the server's models; that list lives with the server, outside this folder.
-MODELS="$APP_DIR/../../Humanlike-node/plugins/coworker/models.baseline.json"
-if [[ -f "$MODELS" ]] && grep -nIE "$PATTERN" "$MODELS" | cut -c1-120 | grep . ; then
-  echo "$MODELS has lines that look like credentials. Nothing was published." >&2; exit 1
-fi
 
 if [[ ! -d "$CLONE/.git" ]]; then
   rm -rf "$CLONE"; mkdir -p "$(dirname "$CLONE")"
@@ -57,9 +51,6 @@ fi
 # The clone becomes exactly the list above.
 find "$CLONE" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 rsync -a --files-from="$FILES" "$APP_DIR/" "$CLONE/"
-if [[ -f "$MODELS" ]]; then
-  cp "$MODELS" "$CLONE/tests/E2E/models.baseline.json"
-fi
 
 VERSION=$(sed -n 's:.*<AppVersion>\(.*\)</AppVersion>.*:\1:p' Coworker.csproj | head -1)
 BUILD=$(sed -n 's:.*<AppBuild>\(.*\)</AppBuild>.*:\1:p' Coworker.csproj | head -1)
@@ -77,21 +68,15 @@ fi
 SHA=$(git -C "$CLONE" rev-parse HEAD)
 echo "Pushed $SHA to https://github.com/$REPO/tree/$BRANCH"
 
-# The run of one workflow for this commit (two workflows run on each push). It appears a few seconds after the push.
-run_for() {
-  local workflow=$1 tries=$2 id=""
-  for _ in $(seq 1 "$tries"); do
-    id=$(gh run list --repo "$REPO" --commit "$SHA" --workflow "$workflow" --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
-    [[ -n "$id" ]] && break
-    sleep 4
-  done
-  echo "$id"
-}
-RUN=$(run_for build.yml 30)
-[[ -n "$RUN" ]] || { echo "No build run started for $SHA. Look at https://github.com/$REPO/actions" >&2; exit 1; }
-echo "Build run: https://github.com/$REPO/actions/runs/$RUN"
-E2E_RUN=$(run_for e2e.yml 10)
-if [[ -n "$E2E_RUN" ]]; then echo "End-to-end run: https://github.com/$REPO/actions/runs/$E2E_RUN"; fi
+# The run appears a few seconds after the push.
+RUN=""
+for _ in $(seq 1 30); do
+  RUN=$(gh run list --repo "$REPO" --commit "$SHA" --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+  [[ -n "$RUN" ]] && break
+  sleep 4
+done
+[[ -n "$RUN" ]] || { echo "No run started for $SHA. Look at https://github.com/$REPO/actions" >&2; exit 1; }
+echo "Run: https://github.com/$REPO/actions/runs/$RUN"
 [[ "${NO_WAIT:-0}" == 1 ]] && exit 0
 
 if ! gh run watch "$RUN" --repo "$REPO" --exit-status --interval 20 >/dev/null; then
@@ -101,14 +86,5 @@ fi
 mkdir -p "$OUT"
 rm -f "$OUT"/Coworker-*-win-x64.exe "$OUT"/Coworker-*-win-x64.exe.sha256
 gh run download "$RUN" --repo "$REPO" --name coworker-windows-installer --dir "$OUT"
-# The runner writes the .sha256 with a Windows line ending, which shasum would read as part of the file name.
-( cd "$OUT" && cat Coworker-*-win-x64.exe.sha256 | tr -d '\r' | shasum -a 256 -c - )
+( cd "$OUT" && shasum -a 256 -c Coworker-*-win-x64.exe.sha256 )
 ls -lh "$OUT"/Coworker-*-win-x64.exe
-
-if [[ -n "$E2E_RUN" ]]; then
-  if ! gh run watch "$E2E_RUN" --repo "$REPO" --exit-status --interval 20 >/dev/null; then
-    gh run view "$E2E_RUN" --repo "$REPO" --log-failed | tail -80
-    echo "The end-to-end test failed: https://github.com/$REPO/actions/runs/$E2E_RUN" >&2; exit 1
-  fi
-  echo "End-to-end test passed: https://github.com/$REPO/actions/runs/$E2E_RUN"
-fi

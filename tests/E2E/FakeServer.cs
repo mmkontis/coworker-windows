@@ -3,14 +3,18 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Coworker.Services;
 
 namespace Coworker.E2E;
 
 /// <summary>
-/// A stand-in for api.humanlike.co with what dictation needs: who the user is, the model list, the dictionary,
-/// telemetry, and the live dictation socket (`start`, the audio as binary frames, `stop`) plus the HTTP upload
-/// fallback. It keeps everything the app sends for each take, so the test can check the recording, and answers
-/// with the transcript the test chose. Anything else gets a 404 and is logged.
+/// A stand-in for api.humanlike.co with what dictation needs, on the app's own Coworker API v1 paths
+/// (CoworkerApiV1): who the user is, the model list, the dictionary, telemetry, and the live dictation socket
+/// (`start`, the audio as binary frames, `stop`) plus the HTTP upload fallback. It keeps everything the app sends
+/// for each take, so the test can check the recording, and answers with the transcript the test chose. The Chat
+/// page's streamed answer answers like the real one (Humanlike-node/plugins/coworker/routes.ts handleChatStream):
+/// 400 "Missing device_id or message" without them, else `data: {"delta"}` events and `{"done": true}`. Anything
+/// else gets a 404 and is logged.
 /// </summary>
 internal sealed class FakeServer : IDisposable
 {
@@ -23,6 +27,7 @@ internal sealed class FakeServer : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly List<Take> _takes = new();
     private readonly List<string> _log = new();
+    private readonly List<JsonObject> _chatRequests = new();
     private readonly TaskCompletionSource _connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public FakeServer(int port, string modelsJson)
@@ -36,6 +41,12 @@ internal sealed class FakeServer : IDisposable
 
     /// The transcript the next `stop` (or upload) answers with.
     public string NextTranscript { get; set; } = "";
+
+    /// The answer the Chat page's next streamed request gets.
+    public string NextChatAnswer { get; set; } = "Hello from the end-to-end fake server.";
+
+    /// Every body the app posted to the chat stream, in order.
+    public IReadOnlyList<JsonObject> ChatRequests { get { lock (_chatRequests) return _chatRequests.ToList(); } }
 
     /// Completes when the app opens its live dictation socket with a bearer token: it is signed in and ready.
     public Task Connected => _connected.Task;
@@ -90,25 +101,23 @@ internal sealed class FakeServer : IDisposable
     {
         var request = context.Request;
         var path = request.Url!.AbsolutePath;
-        // GETs may come through the website's proxy (COWORKER_WEB_BASE + /api/coworker/...).
-        if (path.StartsWith("/api/coworker", StringComparison.Ordinal)) path = path["/api".Length..];
         Write($"{request.HttpMethod} {path}{(request.IsWebSocketRequest ? " (websocket)" : "")}");
         try
         {
-            if (request.IsWebSocketRequest && path == "/coworker")
+            if (request.IsWebSocketRequest && path == CoworkerApiV1.TranscribeStream)
             {
                 await Socket(context);
                 return;
             }
             switch (request.HttpMethod, path)
             {
-                case ("GET", "/coworker/user/me"):
+                case ("GET", CoworkerApiV1.MeGet):
                     await Json(context, 200, new { id = UserId, email = Email, device_id = DeviceId, tested_typing_wpm = 40, first_name = "End", last_name = "To End" });
                     break;
-                case ("GET", "/coworker/models"):
+                case ("GET", CoworkerApiV1.ModelsList):
                     await Raw(context, 200, _modelsJson);
                     break;
-                case ("GET", "/coworker/words"):
+                case ("GET", CoworkerApiV1.WordsList):
                     await Json(context, 200, new
                     {
                         success = true,
@@ -116,12 +125,15 @@ internal sealed class FakeServer : IDisposable
                         count = 1,
                     });
                     break;
-                case ("POST", "/coworker/telemetry"):
+                case ("POST", CoworkerApiV1.Telemetry):
                     await Drain(request);
                     await Json(context, 200, new { success = true });
                     break;
-                case ("POST", "/coworker/transcribe"):
+                case ("POST", CoworkerApiV1.Transcribe):
                     await HttpTranscribe(context);
+                    break;
+                case ("POST", CoworkerApiV1.ChatStream):
+                    await ChatStream(context);
                     break;
                 default:
                     await Drain(request);
@@ -223,6 +235,54 @@ internal sealed class FakeServer : IDisposable
         lock (_takes) _takes.Add(take);
         Write($"HTTP upload: {take.Audio.Length} bytes (multipart), answering \"{take.Answer}\"");
         await Json(context, 200, new { text = take.Answer, is_premium = true });
+    }
+
+    private async Task ChatStream(HttpListenerContext context)
+    {
+        using var body = new StreamReader(context.Request.InputStream, Encoding.UTF8);
+        JsonObject? json;
+        try { json = JsonNode.Parse(await body.ReadToEndAsync()) as JsonObject; }
+        catch (JsonException) { json = null; }
+        if (json != null) lock (_chatRequests) _chatRequests.Add(json);
+        Write($"chat stream: {json?.ToJsonString() ?? "(no JSON body)"}");
+
+        // The real route's first check (routes.ts handleChatStream): sendError(res, ..., 400) is { error }.
+        if (string.IsNullOrEmpty(Text(json, "device_id")) || string.IsNullOrEmpty(Text(json, "message")))
+        {
+            await Json(context, 400, new { error = "Missing device_id or message" });
+            return;
+        }
+
+        // chat.ts chatCompletionStream: the answer in pieces of about 60 characters, then done.
+        var response = context.Response;
+        response.StatusCode = 200;
+        response.ContentType = "text/event-stream";
+        response.Headers["Cache-Control"] = "no-cache";
+        response.SendChunked = true;
+        var words = System.Text.RegularExpressions.Regex.Split(NextChatAnswer, @"(\s+)");
+        var chunk = "";
+        foreach (var word in words)
+        {
+            if (chunk.Length + word.Length > 60 && chunk.Length > 0)
+            {
+                await Event(response, new { delta = chunk });
+                chunk = word;
+            }
+            else chunk += word;
+        }
+        if (chunk.Length > 0) await Event(response, new { delta = chunk });
+        await Event(response, new { done = true, has_function_calls = false, function_calls = (object?)null });
+        response.Close();
+    }
+
+    private static string? Text(JsonObject? json, string name) =>
+        json?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static async Task Event(HttpListenerResponse response, object data)
+    {
+        var bytes = Encoding.UTF8.GetBytes($"data: {JsonSerializer.Serialize(data)}\n\n");
+        await response.OutputStream.WriteAsync(bytes);
+        await response.OutputStream.FlushAsync();
     }
 
     private static async Task Send(WebSocket socket, object message)

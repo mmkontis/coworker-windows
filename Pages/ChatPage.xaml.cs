@@ -15,7 +15,8 @@ public sealed partial class ChatPage : Page
 {
     private readonly ObservableCollection<ChatMessage> _messages = new();
     private bool _isTyping;
-    private string _selectedModel = "gemini-3.1-flash-lite-preview";
+    // The model picked in ModelSelector; null until the list loads, and then the server uses its default.
+    private string? _selectedModel;
 
     private CoworkerContexts? _contexts;
     private string _selectedWorkspaceId = "personal";
@@ -41,6 +42,11 @@ public sealed partial class ChatPage : Page
             }
             if (ModelSelector.Items.Count > 0) ModelSelector.SelectedIndex = 0;
         });
+    }
+
+    private void OnModelChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedModel = (ModelSelector.SelectedItem as ComboBoxItem)?.Tag as string;
     }
 
     // MARK: - Workspace / company scope (company_users memberships)
@@ -250,20 +256,22 @@ public sealed partial class ChatPage : Page
 
     private async void SendMessage(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        if (string.IsNullOrWhiteSpace(text) || _isTyping) return;
         MessageInput.Text = "";
 
         var userMsg = new ChatMessage { Role = "user", Content = text.Trim() };
         _messages.Add(userMsg);
         UpdateVisibility();
 
+        // The conversation so far, ending with the new message; the empty bubble below waits for the answer.
+        var history = _messages.ToList();
         var assistantMsg = new ChatMessage { Role = "assistant", Content = "" };
         _messages.Add(assistantMsg);
         _isTyping = true;
 
         try
         {
-            await foreach (var delta in ApiService.Shared.ChatCompletionStream(text, _selectedModel, _messages.ToList()))
+            await foreach (var delta in ApiService.Shared.ChatCompletionStream(userMsg.Content, _selectedModel, history))
             {
                 DispatcherQueue.TryEnqueue(() =>
                 {
@@ -274,9 +282,13 @@ public sealed partial class ChatPage : Page
         }
         catch (Exception ex)
         {
+            var error = ApiService.ChatErrorText(ex);
             DispatcherQueue.TryEnqueue(() =>
             {
-                assistantMsg.Content = $"Error: {ex.Message}";
+                // Keep what already arrived when the answer is cut off part way.
+                assistantMsg.Content = string.IsNullOrWhiteSpace(assistantMsg.Content)
+                    ? error
+                    : $"{assistantMsg.Content}\n\n{error}";
                 UpdateVisibility();
             });
         }
