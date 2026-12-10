@@ -40,6 +40,7 @@ coworker-windows/
 │   └── LoginPage           # Google sign-in
 ├── Services/
 │   ├── ApiService           # HTTP API client
+│   ├── CoworkerApiV1.g.cs   # Every API path (generated, do not edit)
 │   ├── SessionManager       # Auth/session management
 │   ├── ClipboardService     # Clipboard history monitoring
 │   └── AudioService         # Microphone recording (NAudio)
@@ -51,6 +52,16 @@ coworker-windows/
 └── Theme/
     └── CoworkerTheme.xaml   # Brand colors, typography, spacing
 ```
+
+## Server API
+
+Every server call goes to a fixed path of the Coworker API v1 under `https://api.humanlike.co/coworker/v1`
+(`docs/app-api/COWORKER-V1.md` at the repository root). The paths are constants in `Services/CoworkerApiV1.g.cs`,
+generated from `docs/app-api/coworker-v1.json` by `node Humanlike-apps/coworker/scripts/gen-api-paths.mjs`; never
+type a path by hand (a unit test in `tests/TextRulesTests` fails if one appears). Website pages the app opens in the
+browser go through the directory's fixed links (`/coworker/v1/links/<name>`, a 302 to the page). Two addresses stay
+on humanlike.co: the update feed and the workflow editor the app embeds. `COWORKER_API_BASE` points every call at
+another server.
 
 ## Brand Colors
 

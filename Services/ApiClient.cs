@@ -10,13 +10,8 @@ public sealed class ApiRequestOptions
 {
     public static readonly ApiRequestOptions Default = new();
 
-    /// Mac convention for GETs: try the web proxy (humanlike.co/api/coworker/...) first, then the node.
-    public static readonly ApiRequestOptions ViaWebProxy = new() { WebProxyFirst = true };
-
     /// Attach the session's Bearer token; refuse locally when nobody is signed in.
     public bool Authenticated { get; init; } = true;
-
-    public bool WebProxyFirst { get; init; }
 
     /// On 401/403, refresh the session once and retry. Off for the refresh call itself.
     public bool RefreshOnUnauthorized { get; init; } = true;
@@ -30,8 +25,9 @@ public sealed class ApiRequestOptions
 }
 
 /// <summary>
-/// The single HTTP pipeline for the coworker API. One static HttpClient; the Bearer token is set
-/// per request (never on shared default headers); 401/403 triggers one session refresh + retry;
+/// The single HTTP pipeline for the coworker API. Every request goes to one fixed path of the Coworker API v1
+/// (<see cref="CoworkerApiV1"/>) on the API host, never to the website. One static HttpClient; the Bearer token
+/// is set per request (never on shared default headers); 401/403 triggers one session refresh + retry;
 /// failures surface as <see cref="ApiException"/>.
 /// Feature code adds endpoints as partial <see cref="ApiService"/> files that call this.
 /// </summary>
@@ -80,7 +76,8 @@ public sealed class ApiClient
     }
 
     /// Sends the request and returns a 2xx response, or throws <see cref="ApiException"/>. The caller
-    /// disposes the response. <paramref name="path"/> is a node path such as "/coworker/words".
+    /// disposes the response. <paramref name="path"/> is a <see cref="CoworkerApiV1"/> path such as
+    /// <see cref="CoworkerApiV1.WordsList"/>, with its query string when it has one.
     public async Task<HttpResponseMessage> SendRawAsync(HttpMethod method, string path, Func<HttpContent?>? content = null,
         ApiRequestOptions? options = null, CancellationToken ct = default)
     {
@@ -89,46 +86,31 @@ public sealed class ApiClient
         if (options.Authenticated && !SessionService.Shared.IsAuthenticated)
             throw ApiException.NotSignedIn();
 
-        var candidates = BuildCandidates(method, path, options);
+        var url = ApiConstants.ApiUrl(path);
         var refreshed = false;
 
         while (true)
         {
-            ApiException? lastError = null;
+            ApiException error;
             var needsRefresh = false;
-
-            foreach (var (url, isProxy) in candidates)
+            try
             {
-                try
-                {
-                    var response = await SendOnceAsync(method, url, content, options, ct).ConfigureAwait(false);
-                    if (response.IsSuccessStatusCode && (!isProxy || IsJson(response)))
-                    {
-                        return response;
-                    }
+                var response = await SendOnceAsync(method, url, content, options, ct).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode) return response;
 
-                    var status = (int)response.StatusCode;
-                    var succeeded = response.IsSuccessStatusCode;
-                    var body = succeeded ? null : await ReadBodyAsync(response, ct).ConfigureAwait(false);
-                    response.Dispose();
-
-                    // A 2xx that reaches here is a proxy answering with a non-JSON page: fall back to the node.
-                    lastError = succeeded ? ApiException.InvalidResponse() : ApiException.FromStatus(status, body);
-
-                    if (!succeeded && options.Authenticated && options.RefreshOnUnauthorized && !refreshed && status is 401 or 403)
-                    {
-                        needsRefresh = true;
-                        break;
-                    }
-                }
-                catch (HttpRequestException ex)
-                {
-                    lastError = ApiException.Network(ex);
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                {
-                    lastError = ApiException.Network(new TimeoutException(), timedOut: true);
-                }
+                var status = (int)response.StatusCode;
+                var body = await ReadBodyAsync(response, ct).ConfigureAwait(false);
+                response.Dispose();
+                error = ApiException.FromStatus(status, body);
+                needsRefresh = options.Authenticated && options.RefreshOnUnauthorized && !refreshed && status is 401 or 403;
+            }
+            catch (HttpRequestException ex)
+            {
+                error = ApiException.Network(ex);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                error = ApiException.Network(new TimeoutException(), timedOut: true);
             }
 
             if (needsRefresh)
@@ -139,17 +121,8 @@ public sealed class ApiClient
                 // Rejected: SessionService already invalidated the session. Failed: transient, keep it.
             }
 
-            throw lastError ?? ApiException.InvalidResponse();
+            throw error;
         }
-    }
-
-    private static List<(string Url, bool IsProxy)> BuildCandidates(HttpMethod method, string path, ApiRequestOptions options)
-    {
-        var candidates = new List<(string, bool)>(2);
-        if (options.WebProxyFirst && method == HttpMethod.Get && path.StartsWith("/coworker", StringComparison.Ordinal))
-            candidates.Add((ApiConstants.WebProxyBaseUrl + path["/coworker".Length..], true));
-        candidates.Add((ApiConstants.ApiBaseUrl + path, false));
-        return candidates;
     }
 
     private static async Task<HttpResponseMessage> SendOnceAsync(HttpMethod method, string url, Func<HttpContent?>? content,
@@ -177,9 +150,6 @@ public sealed class ApiClient
         timeout.CancelAfter(options.Timeout);
         return await Http.SendAsync(request, options.Completion, timeout.Token).ConfigureAwait(false);
     }
-
-    private static bool IsJson(HttpResponseMessage response) =>
-        response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true;
 
     private static async Task<string?> ReadBodyAsync(HttpResponseMessage response, CancellationToken ct)
     {

@@ -64,7 +64,7 @@ public sealed class VoiceCommandExecutor
     private async Task<VoiceCommandExecuteResult> OpenChatAsync(VoiceCommand command, VoiceCommandAction step, string context)
     {
         var message = (step.GetConfig("message") ?? ContextPlaceholder).Replace(ContextPlaceholder, context);
-        var url = $"{ApiConstants.WebBaseUrl}/coworker/dashboard/chat?message={Uri.EscapeDataString(message)}";
+        var url = ApiConstants.DashboardChatUrl(message);
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
             return Outcome(command, step, false, "Invalid chat URL");
 

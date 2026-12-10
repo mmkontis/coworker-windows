@@ -10,7 +10,7 @@ public partial class ApiService
     /// Every command of the user, disabled ones included.
     public async Task<List<VoiceCommand>> GetVoiceCommands(CancellationToken ct = default)
     {
-        var response = await _api.GetAsync<VoiceCommandsResponse>("/coworker/commands", ApiRequestOptions.ViaWebProxy, ct);
+        var response = await _api.GetAsync<VoiceCommandsResponse>(CoworkerApiV1.CommandsList, ct: ct);
         return response.Commands ?? new();
     }
 
@@ -28,7 +28,7 @@ public partial class ApiService
         };
         if (input.ActionConfig.Count > 0) body["action_config"] = input.ActionConfig;
 
-        var response = await _api.SendJsonAsync<SingleVoiceCommandResponse>(HttpMethod.Post, "/coworker/commands", body);
+        var response = await _api.SendJsonAsync<SingleVoiceCommandResponse>(HttpMethod.Post, CoworkerApiV1.CommandsCreate, body);
         return response.Command ?? throw ApiException.InvalidResponse();
     }
 
@@ -46,26 +46,26 @@ public partial class ApiService
         };
 
         var response = await _api.SendJsonAsync<SingleVoiceCommandResponse>(
-            HttpMethod.Put, $"/coworker/commands/{Uri.EscapeDataString(id)}", body);
+            HttpMethod.Put, CoworkerApiV1.CommandsUpdate(id), body);
         return response.Command ?? throw ApiException.InvalidResponse();
     }
 
     public async Task DeleteVoiceCommand(string id)
     {
-        await _api.SendAsync(HttpMethod.Delete, $"/coworker/commands/{Uri.EscapeDataString(id)}");
+        await _api.SendAsync(HttpMethod.Delete, CoworkerApiV1.CommandsDelete(id));
     }
 
     /// Runs the command's top-level action on the server. The server re-extracts the spoken
     /// argument from <paramref name="transcribedText"/> itself.
     public async Task<VoiceCommandExecuteResult> ExecuteVoiceCommand(string commandId, string transcribedText)
     {
-        return await _api.SendJsonAsync<VoiceCommandExecuteResult>(HttpMethod.Post, "/coworker/commands/execute",
+        return await _api.SendJsonAsync<VoiceCommandExecuteResult>(HttpMethod.Post, CoworkerApiV1.CommandsExecute,
             new { command_id = commandId, transcribed_text = transcribedText });
     }
 
     public async Task<List<ActionCatalogEntry>> GetActionsCatalog()
     {
-        var response = await _api.GetAsync<ActionsCatalogResponse>("/coworker/commands/actions", ApiRequestOptions.ViaWebProxy);
+        var response = await _api.GetAsync<ActionsCatalogResponse>(CoworkerApiV1.CommandsActions);
         return response.Actions ?? new();
     }
 

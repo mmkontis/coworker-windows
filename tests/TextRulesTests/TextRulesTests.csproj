@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Tests for the paste-time text rules (Paste\DictationTextRules.cs) and the take's field descriptor
-       (Transcription\TakeField.cs). Neither has a WinUI dependency, so the source files are compiled straight
-       into this test assembly and the tests run on any OS.
+  <!-- Tests for the paste-time text rules (Paste\DictationTextRules.cs), the take's field descriptor
+       (Transcription\TakeField.cs) and the API addresses (Services\CoworkerApiV1.g.cs, Helpers\Constants.cs).
+       None has a WinUI dependency, so the source files are compiled straight into this test assembly and the
+       tests run on any OS.
          dotnet test tests\TextRulesTests -->
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
@@ -22,6 +23,8 @@
   <ItemGroup>
     <Compile Include="..\..\Paste\DictationTextRules.cs" Link="Core\DictationTextRules.cs" />
     <Compile Include="..\..\Transcription\TakeField.cs" Link="Core\TakeField.cs" />
+    <Compile Include="..\..\Services\CoworkerApiV1.g.cs" Link="Core\CoworkerApiV1.g.cs" />
+    <Compile Include="..\..\Helpers\Constants.cs" Link="Core\Constants.cs" />
   </ItemGroup>
 
 </Project>

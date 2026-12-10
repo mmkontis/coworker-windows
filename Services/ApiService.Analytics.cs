@@ -8,7 +8,7 @@ public partial class ApiService
     {
         try
         {
-            var result = await _api.GetAsync<DashboardStatsResponse>("/coworker/dashboard/stats", ApiRequestOptions.ViaWebProxy);
+            var result = await _api.GetAsync<DashboardStatsResponse>(CoworkerApiV1.StatsDashboard);
             return new DashboardStats(
                 result.TotalWords ?? 0, result.MonthlyWords ?? 0,
                 result.TotalTimeSaved ?? 0, result.MonthlyTimeSaved ?? 0,
@@ -56,7 +56,7 @@ public partial class ApiService
     public async Task<List<DailyProductivityPoint>> FetchDailyProductivity(int days = 30)
     {
         days = Math.Clamp(days, 1, 90);
-        var result = await _api.GetAsync<DailyProductivityResponse>($"/coworker/analytics/daily?days={days}", ApiRequestOptions.ViaWebProxy);
+        var result = await _api.GetAsync<DailyProductivityResponse>($"{CoworkerApiV1.AnalyticsDaily}?days={days}");
 
         double typingWpm = result.TestedTypingWpm is > 0 ? result.TestedTypingWpm.Value : 40.0;
 

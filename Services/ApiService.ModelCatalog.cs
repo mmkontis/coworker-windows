@@ -5,7 +5,7 @@ namespace Coworker.Services;
 
 public partial class ApiService
 {
-    /// The transcription models of GET /coworker/models plus the code the server marks `default`.
+    /// The transcription models of GET <see cref="CoworkerApiV1.ModelsList"/> plus the code the server marks `default`.
     public sealed record ModelCatalogResult(List<TranscriptionModel> Models, string? DefaultCode);
 
     /// Same call as <see cref="GetAllModels"/> but strict: throws <see cref="ApiException"/> when the
@@ -13,7 +13,7 @@ public partial class ApiService
     /// instead of silently getting the built-in list (Mac: ContentViewModel.fetchModelsFromServer).
     public async Task<ModelCatalogResult> GetModelCatalogAsync(CancellationToken ct = default)
     {
-        var response = await _api.GetAsync<CatalogResponse>("/coworker/models", Anonymous, ct);
+        var response = await _api.GetAsync<CatalogResponse>(CoworkerApiV1.ModelsList, Anonymous, ct);
 
         // The Mac skips entries without a code, name or description.
         var entries = (response.Transcription ?? new())

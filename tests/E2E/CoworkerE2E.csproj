@@ -22,4 +22,9 @@
     <None Include="clips\*.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The fake server answers the same generated paths the app calls (Coworker API v1). -->
+  <ItemGroup>
+    <Compile Include="..\..\Services\CoworkerApiV1.g.cs" Link="Shared\CoworkerApiV1.g.cs" />
+  </ItemGroup>
+
 </Project>
