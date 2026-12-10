@@ -84,7 +84,7 @@ public static class CoworkerApiV1
 
     /// <summary>
     /// GET, no sign-in. Opens a website page by its fixed name (302 to where the page lives now).
-    /// No app calls it yet.
+    /// Called today by: mac, windows, ios.
     /// Path: /coworker/v1/links/:name (params percent-encoded).
     /// </summary>
     public static string LinksOpen(string name) => "/coworker/v1/links/" + Segment(name);
@@ -118,7 +118,7 @@ public static class CoworkerApiV1
 
     /// <summary>
     /// POST, signed in. Redeem a plan code.
-    /// Called today by: android.
+    /// Called today by: android, ios.
     /// </summary>
     public const string CodesRedeem = "/coworker/v1/codes/redeem";
 
@@ -216,7 +216,7 @@ public static class CoworkerApiV1
 
     /// <summary>
     /// POST, signed in. A client event (latency, paste, diagnostics; never the dictated text).
-    /// Called today by: mac, windows, android, linux.
+    /// Called today by: mac, windows, android, ios, linux.
     /// </summary>
     public const string Telemetry = "/coworker/v1/telemetry";
 
@@ -357,7 +357,7 @@ public static class CoworkerApiV1
 
     /// <summary>
     /// GET, signed in. All-time totals.
-    /// Called today by: mac, windows, linux.
+    /// Called today by: mac, windows, android, ios, linux.
     /// </summary>
     public const string StatsDashboard = "/coworker/v1/dashboard/stats";
 
@@ -585,7 +585,7 @@ public static class CoworkerApiV1
 
     /// <summary>
     /// POST, signed in. A chat answer (the Mac streams it with Accept: text/event-stream).
-    /// Called today by: mac, windows.
+    /// Called today by: mac, windows, android, ios.
     /// </summary>
     public const string Chat = "/coworker/v1/chat";
 
@@ -865,7 +865,7 @@ public static class CoworkerApiV1
 
     /// <summary>
     /// POST, no sign-in. Approve or reject a workflow step that waits for a person (the token from the prompt).
-    /// Called today by: mac.
+    /// Called today by: mac, windows.
     /// </summary>
     public const string WorkflowsRunsResume = "/coworker/v1/workflows/runs/resume";
 
