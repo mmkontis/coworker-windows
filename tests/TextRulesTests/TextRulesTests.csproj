@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Tests for the paste-time text rules (Paste\DictationTextRules.cs), the take's field descriptor
-       (Transcription\TakeField.cs) and the API addresses (Services\CoworkerApiV1.g.cs, Helpers\Constants.cs).
+       (Transcription\TakeField.cs), the API addresses (Services\CoworkerApiV1.g.cs, Helpers\Constants.cs) and the
+       Chat page's streamed request and answer (Services\ChatStreamProtocol.cs).
        None has a WinUI dependency, so the source files are compiled straight into this test assembly and the
        tests run on any OS.
          dotnet test tests\TextRulesTests -->
@@ -25,6 +26,7 @@
     <Compile Include="..\..\Transcription\TakeField.cs" Link="Core\TakeField.cs" />
     <Compile Include="..\..\Services\CoworkerApiV1.g.cs" Link="Core\CoworkerApiV1.g.cs" />
     <Compile Include="..\..\Helpers\Constants.cs" Link="Core\Constants.cs" />
+    <Compile Include="..\..\Services\ChatStreamProtocol.cs" Link="Core\ChatStreamProtocol.cs" />
   </ItemGroup>
 
 </Project>

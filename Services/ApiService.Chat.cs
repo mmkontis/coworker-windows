@@ -1,10 +1,10 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Coworker.Models;
 
 namespace Coworker.Services;
 
-// The chat-completion voice mode, plus the legacy endpoints behind the existing Chat page (typed chat
-// stays outside the port scope).
+// The chat-completion voice mode, plus the endpoints behind the Chat page.
 public partial class ApiService
 {
     private static readonly ApiRequestOptions ChatStream = new()
@@ -13,28 +13,37 @@ public partial class ApiService
         Completion = HttpCompletionOption.ResponseHeadersRead,
     };
 
-    public async IAsyncEnumerable<string> ChatCompletionStream(string message, string model, List<ChatMessage>? context = null)
+    /// The Chat page's answer, streamed: POST <see cref="CoworkerApiV1.ChatStream"/> with the device id, the new
+    /// message and the conversation so far (<see cref="ChatStreamRequest"/>), then only the text of each `delta`
+    /// event (<see cref="ChatStreamParser"/>), as the Mac's chatCompletionStream does. A refused request throws
+    /// <see cref="ApiException"/>, an error event or a cut-off stream <see cref="ChatStreamException"/>; show
+    /// either with <see cref="ChatErrorText"/>.
+    public async IAsyncEnumerable<string> ChatCompletionStream(string message, string? model,
+        IEnumerable<ChatMessage>? history = null, [EnumeratorCancellation] CancellationToken ct = default)
     {
-        object messagesPayload = context is { Count: > 0 }
-            ? context.Select(m => new { role = m.Role, content = m.Content }).ToList()
-            : new List<object> { new { role = "user", content = message } };
+        var body = ChatStreamRequest.Create(GetDeviceId(), message, model,
+            history?.Select(m => new ChatTurn(m.Role, m.Content)));
 
         using var response = await _api.SendRawAsync(HttpMethod.Post, CoworkerApiV1.ChatStream,
-            ApiClient.JsonBody(new { messages = messagesPayload, model, stream = true }), ChatStream);
+            ApiClient.JsonBody(body), ChatStream, ct);
 
-        using var stream = await response.Content.ReadAsStreamAsync();
+        using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream);
 
-        while (!reader.EndOfStream)
+        await foreach (var delta in ChatStreamParser.ReadTextAsync(reader, ct))
+            yield return delta;
+    }
+
+    /// What the Chat page shows when the answer fails: the server's own words for a refused request
+    /// (`{ error }`), the quota copy for 429, never raw JSON. Mac: "Something went wrong: ..." (ChatPageView).
+    public static string ChatErrorText(Exception ex)
+    {
+        var reason = ex switch
         {
-            var line = await reader.ReadLineAsync();
-            if (string.IsNullOrEmpty(line) || !line.StartsWith("data: ")) continue;
-
-            var data = line[6..];
-            if (data == "[DONE]") break;
-
-            yield return data;
-        }
+            ApiException { Kind: ApiErrorKind.Http, ServerMessage: { Length: > 0 } server } => server,
+            _ => ex.Message,
+        };
+        return $"Something went wrong: {reason}";
     }
 
     private static readonly ApiRequestOptions VoiceChat = new() { Timeout = TimeSpan.FromSeconds(60) };
