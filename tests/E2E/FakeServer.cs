@@ -3,14 +3,16 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Coworker.Services;
 
 namespace Coworker.E2E;
 
 /// <summary>
-/// A stand-in for api.humanlike.co with what dictation needs: who the user is, the model list, the dictionary,
-/// telemetry, and the live dictation socket (`start`, the audio as binary frames, `stop`) plus the HTTP upload
-/// fallback. It keeps everything the app sends for each take, so the test can check the recording, and answers
-/// with the transcript the test chose. Anything else gets a 404 and is logged.
+/// A stand-in for api.humanlike.co with what dictation needs, on the app's own Coworker API v1 paths
+/// (CoworkerApiV1): who the user is, the model list, the dictionary, telemetry, and the live dictation socket
+/// (`start`, the audio as binary frames, `stop`) plus the HTTP upload fallback. It keeps everything the app sends
+/// for each take, so the test can check the recording, and answers with the transcript the test chose. Anything
+/// else gets a 404 and is logged.
 /// </summary>
 internal sealed class FakeServer : IDisposable
 {
@@ -90,25 +92,23 @@ internal sealed class FakeServer : IDisposable
     {
         var request = context.Request;
         var path = request.Url!.AbsolutePath;
-        // GETs may come through the website's proxy (COWORKER_WEB_BASE + /api/coworker/...).
-        if (path.StartsWith("/api/coworker", StringComparison.Ordinal)) path = path["/api".Length..];
         Write($"{request.HttpMethod} {path}{(request.IsWebSocketRequest ? " (websocket)" : "")}");
         try
         {
-            if (request.IsWebSocketRequest && path == "/coworker")
+            if (request.IsWebSocketRequest && path == CoworkerApiV1.TranscribeStream)
             {
                 await Socket(context);
                 return;
             }
             switch (request.HttpMethod, path)
             {
-                case ("GET", "/coworker/user/me"):
+                case ("GET", CoworkerApiV1.MeGet):
                     await Json(context, 200, new { id = UserId, email = Email, device_id = DeviceId, tested_typing_wpm = 40, first_name = "End", last_name = "To End" });
                     break;
-                case ("GET", "/coworker/models"):
+                case ("GET", CoworkerApiV1.ModelsList):
                     await Raw(context, 200, _modelsJson);
                     break;
-                case ("GET", "/coworker/words"):
+                case ("GET", CoworkerApiV1.WordsList):
                     await Json(context, 200, new
                     {
                         success = true,
@@ -116,11 +116,11 @@ internal sealed class FakeServer : IDisposable
                         count = 1,
                     });
                     break;
-                case ("POST", "/coworker/telemetry"):
+                case ("POST", CoworkerApiV1.Telemetry):
                     await Drain(request);
                     await Json(context, 200, new { success = true });
                     break;
-                case ("POST", "/coworker/transcribe"):
+                case ("POST", CoworkerApiV1.Transcribe):
                     await HttpTranscribe(context);
                     break;
                 default:

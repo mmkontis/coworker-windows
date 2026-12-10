@@ -7,13 +7,13 @@ public partial class ApiService
 {
     private static readonly ApiRequestOptions Anonymous = new() { Authenticated = false, Timeout = TimeSpan.FromSeconds(10) };
 
-    /// GET /coworker/models (no auth). When the server is unreachable the last cached response is used
+    /// GET <see cref="CoworkerApiV1.ModelsList"/> (no auth). When the server is unreachable the last cached response is used
     /// (see ModelCatalogCache), so the picker has a real catalog without any model table in the app.
     public async Task<AllModels> GetAllModels()
     {
         try
         {
-            var result = await _api.GetAsync<ModelsResponse>("/coworker/models", Anonymous);
+            var result = await _api.GetAsync<ModelsResponse>(CoworkerApiV1.ModelsList, Anonymous);
             var transcription = ToModels(result.Transcription);
             ModelCatalogCache.Save(transcription);
             return new AllModels(transcription, ToModels(result.Chat));

@@ -13,7 +13,7 @@ public partial class ApiService
     {
         var options = new ApiRequestOptions { Authenticated = false, RefreshOnUnauthorized = false };
         var body = new { device_id = GetDeviceId(), connect_token = connectToken };
-        var dto = await _api.SendJsonAsync<ConnectDeviceResponse>(HttpMethod.Post, ApiConstants.ConnectDeviceEndpoint, body, options);
+        var dto = await _api.SendJsonAsync<ConnectDeviceResponse>(HttpMethod.Post, CoworkerApiV1.DeviceConnect, body, options);
         return ToResult(dto, email);
     }
 
@@ -22,20 +22,20 @@ public partial class ApiService
     public async Task<ConnectDeviceResult?> ReconnectDevice()
     {
         var dto = await _api.SendJsonAsync<ConnectDeviceResponse>(
-            HttpMethod.Post, ApiConstants.ConnectDeviceEndpoint, new { device_id = GetDeviceId() }, NoRefresh);
+            HttpMethod.Post, CoworkerApiV1.DeviceConnect, new { device_id = GetDeviceId() }, NoRefresh);
         return ToResult(dto, null);
     }
 
     /// Tells the server this device is going away. Failures are the caller's to ignore.
     public async Task DisconnectDevice()
     {
-        await _api.SendAsync(HttpMethod.Post, "/coworker/disconnect-device",
+        await _api.SendAsync(HttpMethod.Post, CoworkerApiV1.DeviceDisconnect,
             ApiClient.JsonBody(new { device_id = GetDeviceId() }), NoRefresh);
     }
 
     public async Task<UserProfile> GetUserMe()
     {
-        var dto = await _api.GetAsync<UserProfileDto>("/coworker/user/me", ApiRequestOptions.ViaWebProxy);
+        var dto = await _api.GetAsync<UserProfileDto>(CoworkerApiV1.MeGet);
         var fullName = string.Join(' ', new[] { dto.FirstName, dto.LastName }.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();
         return new UserProfile(dto.Id ?? "", dto.Email ?? "", dto.DeviceId, dto.TestedTypingWpm,
             fullName.Length > 0 ? fullName : null, string.IsNullOrWhiteSpace(dto.ProfilePic) ? null : dto.ProfilePic);

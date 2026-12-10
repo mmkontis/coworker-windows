@@ -307,7 +307,7 @@ public sealed class RealtimeService
             Str(data, "question") ?? "Please review and respond.",
             options,
             Str(data, "draft"),
-            Str(data, "respond_url") ?? $"{ApiConstants.ApiBaseUrl}/api/coworker/workflows/runs/resume",
+            Str(data, "respond_url") ?? ApiConstants.ApiUrl(CoworkerApiV1.WorkflowsRunsResume),
             Str(data, "workflow_name"));
     }
 

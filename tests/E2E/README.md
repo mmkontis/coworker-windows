@@ -8,7 +8,7 @@ that changes the Windows app (`.github/workflows/coworker-windows-e2e.yml`).
 | Microphone | VB-CABLE, a virtual sound card: the test plays a voice into "CABLE Input", and the app records it from "CABLE Output", the machine's only microphone |
 | Voice | Recorded clips in `clips/` (made with macOS `say`, 16 kHz mono) |
 | Hotkey | Ctrl+Shift held with `SendInput`, the same input path as a keyboard. The app normally ignores injected keys; with `COWORKER_E2E=1` it accepts keys the test tags with a marker (`Helpers/EndToEndTestMode.cs`), and nothing else |
-| Server | `FakeServer.cs` answers like api.humanlike.co: `/coworker/user/me`, `/coworker/models`, `/coworker/words`, telemetry, the live dictation socket and the HTTP upload fallback. It keeps the audio of every take |
+| Server | `FakeServer.cs` answers like api.humanlike.co, on the Coworker API v1 paths of `Services/CoworkerApiV1.g.cs`: `user/me`, `models`, `words`, telemetry, the live dictation socket and the HTTP upload fallback. It keeps the audio of every take |
 | Sign-in | `settings.json` written the way a signed-in install has it, in a folder of its own (`COWORKER_DATA_DIR`) |
 | Paste target | Notepad, typed into with real key presses and read back through UI Automation |
 | Checks | The text in Notepad, and that the server got a recording as long as the clip and not silent |

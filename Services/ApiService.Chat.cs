@@ -19,7 +19,7 @@ public partial class ApiService
             ? context.Select(m => new { role = m.Role, content = m.Content }).ToList()
             : new List<object> { new { role = "user", content = message } };
 
-        using var response = await _api.SendRawAsync(HttpMethod.Post, "/coworker/chat/stream",
+        using var response = await _api.SendRawAsync(HttpMethod.Post, CoworkerApiV1.ChatStream,
             ApiClient.JsonBody(new { messages = messagesPayload, model, stream = true }), ChatStream);
 
         using var stream = await response.Content.ReadAsStreamAsync();
@@ -42,7 +42,7 @@ public partial class ApiService
     /// Chat-completion voice mode (Mac: the chat_mode transcription path): the spoken question in, the
     /// AI's answer out, for pasting. One message with no history, as on the Mac, and no model: the server
     /// uses its default chat model. voice_take: one turn with no tools and no thinking, as on the Mac.
-    /// POST /coworker/chat.
+    /// POST <see cref="CoworkerApiV1.Chat"/>.
     public async Task<string> VoiceChatAsync(string question, string instructions, CancellationToken ct = default)
     {
         var body = new
@@ -54,7 +54,7 @@ public partial class ApiService
             enable_functions = false,
             voice_take = true,
         };
-        var reply = await _api.SendJsonAsync<VoiceChatReply>(HttpMethod.Post, "/coworker/chat", body, VoiceChat, ct);
+        var reply = await _api.SendJsonAsync<VoiceChatReply>(HttpMethod.Post, CoworkerApiV1.Chat, body, VoiceChat, ct);
         return reply.Response?.Trim() ?? "";
     }
 
@@ -66,10 +66,10 @@ public partial class ApiService
         return all.Chat.Select(m => (m.Code, m.Name)).ToList();
     }
 
-    /// GET /coworker/contexts: workspaces + companies for the Chat page's scope dropdowns.
+    /// GET <see cref="CoworkerApiV1.Contexts"/>: workspaces + companies for the Chat page's scope dropdowns.
     public async Task<CoworkerContexts> FetchUserContexts()
     {
-        var result = await _api.GetAsync<ContextsResponse>("/coworker/contexts", ApiRequestOptions.ViaWebProxy);
+        var result = await _api.GetAsync<ContextsResponse>(CoworkerApiV1.Contexts);
         return new CoworkerContexts
         {
             Workspaces = result.Workspaces?.Select(w => new CoworkerWorkspace

@@ -24,7 +24,8 @@ public sealed partial class LoginPage : UserControl
     private void OnLearnMore(object sender, RoutedEventArgs e) =>
         _ = Windows.System.Launcher.LaunchUriAsync(new Uri(ApiConstants.CoworkerLearnMoreUrl));
 
-    // Mac resolveLoginURL: a local dev web app that is not running falls back to production.
+    // Mac resolveLoginURL: a local dev server that is not running falls back to production. The sign-in page
+    // opens through the API host's links/login, which answers 302 to where the page lives now.
     private static async Task<Uri> ResolveLoginUrlAsync()
     {
         var login = new Uri(ApiConstants.CoworkerLoginUrl);
@@ -41,6 +42,6 @@ public sealed partial class LoginPage : UserControl
         {
             DebugLog.Write($"Local login unavailable, using production ({ex.Message})");
         }
-        return new Uri($"{ApiConstants.ProductionWebBaseUrl}/coworker/login");
+        return new Uri(ApiConstants.ProductionLoginUrl);
     }
 }

@@ -12,7 +12,7 @@ public partial class ApiService
     private static readonly TimeSpan TelemetryTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan RuntimeConfigTimeout = TimeSpan.FromSeconds(8);
 
-    /// POST /coworker/transcribe (multipart). Throws <see cref="ApiException"/>: RateLimited on the daily
+    /// POST <see cref="CoworkerApiV1.Transcribe"/> (multipart). Throws <see cref="ApiException"/>: RateLimited on the daily
     /// quota (429, carries usage/limit/upgrade URL), Unauthorized when the session is gone, Http with the
     /// server's own message when the answer holds an error instead of text.
     public async Task<TranscribeResult> TranscribeAsync(TranscriptionJob job, CancellationToken ct)
@@ -27,7 +27,7 @@ public partial class ApiService
         DebugLog.Write($"transcribe POST wav={job.Audio.Wav.Length}B model={context.Model} lang={context.HttpLanguage} retry={job.RetryCount}");
         try
         {
-            var json = await _api.SendAsync(HttpMethod.Post, "/coworker/transcribe", () => BuildTranscribeForm(job), options, ct)
+            var json = await _api.SendAsync(HttpMethod.Post, CoworkerApiV1.Transcribe, () => BuildTranscribeForm(job), options, ct)
                 .ConfigureAwait(false);
             DebugLog.Write($"transcribe OK bodyLen={json.Length}");   // never log the body: it is the dictated text
 
@@ -45,14 +45,14 @@ public partial class ApiService
         }
     }
 
-    /// POST /coworker/telemetry: a client event for the server's latency dashboards.
+    /// POST <see cref="CoworkerApiV1.Telemetry"/>: a client event for the server's latency dashboards.
     public async Task SendTelemetryAsync(object payload) =>
-        await _api.SendAsync(HttpMethod.Post, "/coworker/telemetry", ApiClient.JsonBody(payload),
+        await _api.SendAsync(HttpMethod.Post, CoworkerApiV1.Telemetry, ApiClient.JsonBody(payload),
             new ApiRequestOptions { Timeout = TelemetryTimeout }).ConfigureAwait(false);
 
-    /// GET /coworker/runtime-config (no auth): the defaults the admin dashboard pushes.
+    /// GET <see cref="CoworkerApiV1.RuntimeConfigGet"/> (no auth): the defaults the admin dashboard pushes.
     public Task<RuntimeConfig> GetRuntimeConfig(CancellationToken ct = default) =>
-        _api.GetAsync<RuntimeConfig>("/coworker/runtime-config",
+        _api.GetAsync<RuntimeConfig>(CoworkerApiV1.RuntimeConfigGet,
             new ApiRequestOptions { Authenticated = false, Timeout = RuntimeConfigTimeout }, ct);
 
     // Field order follows the Mac's multipart body (CoworkerApp.performTranscription).

@@ -7,7 +7,7 @@ public partial class ApiService
 {
     public async Task<List<DictionaryEntry>> GetDictionaryEntries()
     {
-        var response = await _api.GetAsync<DictionaryListResponse>("/coworker/words", ApiRequestOptions.ViaWebProxy);
+        var response = await _api.GetAsync<DictionaryListResponse>(CoworkerApiV1.WordsList);
         return (response.Entries ?? response.Words)?.Select(ToEntry).ToList() ?? new();
     }
 
@@ -15,19 +15,19 @@ public partial class ApiService
     public async Task<DictionaryEntry?> AddDictionaryEntry(string word, string definition, string? shortcut)
     {
         var response = await _api.SendJsonAsync<DictionaryWordResponse>(
-            HttpMethod.Post, "/coworker/words", new { word, definition, shortcut });
+            HttpMethod.Post, CoworkerApiV1.WordsCreate, new { word, definition, shortcut });
         return response.Word == null ? null : ToEntry(response.Word);
     }
 
     public async Task UpdateDictionaryEntry(string id, string word, string definition, string? shortcut)
     {
-        await _api.SendAsync(HttpMethod.Put, $"/coworker/words/{Uri.EscapeDataString(id)}",
+        await _api.SendAsync(HttpMethod.Put, CoworkerApiV1.WordsUpdate(id),
             ApiClient.JsonBody(new { word, definition, shortcut }));
     }
 
     public async Task DeleteDictionaryEntry(string id)
     {
-        await _api.SendAsync(HttpMethod.Delete, $"/coworker/words/{Uri.EscapeDataString(id)}");
+        await _api.SendAsync(HttpMethod.Delete, CoworkerApiV1.WordsDelete(id));
     }
 
     private static DictionaryEntry ToEntry(DictionaryEntryDto e)

@@ -12,15 +12,13 @@ public static class UpgradeService
 {
     private static UpgradeWindow? _window;
 
-    private static string PricingUrl => $"{ApiConstants.WebBaseUrl}/coworker/pricing";
-
     /// <param name="upgradeUrl">Opened by the action button; "connect" in it makes this the sign-in prompt.</param>
     public static void Show(string message, string? upgradeUrl = null, int? currentUsage = null, int? limit = null) =>
         UiThread.Post(() =>
         {
             _ = _window?.DismissAsync();
 
-            var window = new UpgradeWindow(Localize(message), upgradeUrl ?? PricingUrl, currentUsage, limit, Open);
+            var window = new UpgradeWindow(Localize(message), upgradeUrl ?? ApiConstants.CoworkerPricingUrl, currentUsage, limit, Open);
             window.Closed += (_, _) =>
             {
                 if (_window == window) _window = null;

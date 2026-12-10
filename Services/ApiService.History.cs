@@ -5,13 +5,12 @@ namespace Coworker.Services;
 
 public partial class ApiService
 {
-    /// Node only (the Mac does not use the web proxy for history).
     public async Task<List<TranscriptionHistoryItem>> GetTranscriptionHistory(int limit = 100, int offset = 0)
     {
         var userId = SessionService.Shared.UserId;
         if (string.IsNullOrEmpty(userId)) userId = (await GetUserMe()).Id;
 
-        var path = $"/coworker/transcriptions/history/{Uri.EscapeDataString(userId)}?limit={limit}&offset={offset}";
+        var path = $"{CoworkerApiV1.HistoryList(userId)}?limit={limit}&offset={offset}";
         var response = await _api.GetAsync<TranscriptionHistoryResponse>(path);
 
         return response.Transcriptions?.Select(t => new TranscriptionHistoryItem

@@ -345,7 +345,7 @@ public sealed class DictationController
             if (ex.StatusCode == 429)
             {
                 Status = "Daily limit reached";
-                _output.QuotaExceeded(ex.ServerMessage ?? "Daily limit reached", null, null, $"{ApiConstants.WebBaseUrl}/coworker/pricing");
+                _output.QuotaExceeded(ex.ServerMessage ?? "Daily limit reached", null, null, ApiConstants.CoworkerPricingUrl);
                 return null;
             }
             Status = "AI answer failed";
@@ -370,7 +370,7 @@ public sealed class DictationController
             case TranscriptionFailure.QuotaExceeded:
                 Status = "Daily limit reached";
                 _output.QuotaExceeded(error.Message, error.Api?.CurrentUsage, error.Api?.Limit,
-                    error.Api?.UpgradeUrl ?? $"{ApiConstants.WebBaseUrl}/coworker/pricing");
+                    error.Api?.UpgradeUrl ?? ApiConstants.CoworkerPricingUrl);
                 break;
 
             case TranscriptionFailure.ServerMessage:
