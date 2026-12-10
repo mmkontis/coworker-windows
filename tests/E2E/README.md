@@ -1,7 +1,9 @@
 # Coworker for Windows: end-to-end test
 
-The real, published `Coworker.exe` dictating into Notepad, the way a user does it. GitHub runs it on every push
-that changes the Windows app (`.github/workflows/coworker-windows-e2e.yml`).
+The real, published `Coworker.exe` dictating into Notepad, the way a user does it. It needs Windows with an audio
+device. GitHub used to run it on every push that changed the Windows app (`.github/workflows/coworker-windows-e2e.yml`,
+not used since 10 Dec 2026); until a Windows build machine is chosen (`scripts/ci/WINDOWS.md`) it runs on a Windows PC
+by hand.
 
 | Step | How |
 |---|---|
