@@ -2,7 +2,7 @@
 """Sign a Coworker Windows installer for the auto-updater, on the release Mac, and write its feed entry.
 
 The Mac half of create_installer.ps1 (its steps 7 to 9), for an installer that was built somewhere without the
-private key: by installer/public_build.sh on GitHub's runners. The key never leaves this Mac.
+private key: by the public mirror's build on GitHub's runners (scripts/ci/windows-mirror.mjs --download). The key never leaves this Mac.
 
   installer/sign_update_mac.py installer/release/Coworker-1.4.0-win-x64.exe \
       --notes release-notes.html --base-url https://github.com/mmkontis/coworker-windows/releases/download/v1.4.0 \

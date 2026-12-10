@@ -1,9 +1,10 @@
 # End-to-end test of Coworker for Windows as a user uses it, on GitHub's free Windows runners.
 #
 # This file does nothing inside the HumanlikeAI monorepo (GitHub only reads the .github folder at a repository's
-# root). installer/public_build.sh copies this folder to the public repository mmkontis/coworker-windows, where it
-# is the root, and there this workflow runs on every push, next to build.yml. It is the mirror's copy of the
-# monorepo's .github/workflows/coworker-windows-e2e.yml, with paths from this folder:
+# root). scripts/ci/windows-mirror.mjs pushes this folder's history to the public repository
+# mmkontis/coworker-windows after every change on the monorepo's main, and there this workflow runs on every push,
+# next to build.yml, free on a public repository. It replaces the monorepo's coworker-windows-e2e.yml (not used since
+# 10 Dec 2026), with paths from this folder:
 #
 #   - installs a virtual microphone (VB-CABLE), starts the Windows audio service and allows microphone access;
 #   - publishes the real app (Release x64) and starts it signed in against a fake Coworker server on localhost;
@@ -13,8 +14,8 @@
 #   - films the screen with ffmpeg. Artifacts: screen.mp4, a screenshot per case, the recorded audio as WAV,
 #     the app's debug.log and the server log.
 #
-# No secret is used or needed. The fake server lists the models in tests/E2E/models.baseline.json, which
-# public_build.sh copies from Humanlike-node/plugins/coworker (without it the list is empty).
+# No secret is used or needed. The fake server lists the models in tests/E2E/models.baseline.json, a committed copy
+# of the server's Humanlike-node/plugins/coworker/models.baseline.json (local-ci's windows job checks the two match).
 # The harness is tests/E2E (README.md there).
 name: Coworker Windows end-to-end
 

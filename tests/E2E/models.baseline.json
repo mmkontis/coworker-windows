@@ -1,0 +1,260 @@
+{
+  "transcription": [
+    {
+      "code": "microsoft/mai-transcribe-2-streaming",
+      "name": "\u26a1\ufe0f MAI Live (streaming)",
+      "description": "Microsoft live transcription \u2014 text appears as you speak",
+      "provider": "azure",
+      "category": "transcription",
+      "pricePerMinuteUsd": 0.009
+    },
+    {
+      "code": "microsoft/mai-transcribe-2",
+      "name": "MAI-Transcribe 2",
+      "description": "Multilingual transcription from Microsoft",
+      "provider": "azure",
+      "category": "transcription",
+      "default": true
+    },
+    {
+      "code": "groq-whisper-v3-turbo",
+      "name": "\u26a1 Fast",
+      "description": "Fastest transcription \u2014 ideal for quick notes and everyday use",
+      "provider": "groq",
+      "category": "transcription",
+      "tier": "fast",
+      "icon": "hare",
+      "featured": true
+    },
+    {
+      "code": "gpt-4o-mini-transcribe",
+      "name": "\u2696\ufe0f Balanced",
+      "description": "Great accuracy with fast response times",
+      "provider": "openai",
+      "category": "transcription",
+      "tier": "balanced",
+      "icon": "scalemass",
+      "featured": true
+    },
+    {
+      "code": "gpt-transcribe",
+      "name": "\ud83e\udde0 Smart",
+      "description": "Highest quality transcription for complex or technical content",
+      "provider": "openai",
+      "category": "transcription",
+      "tier": "smart",
+      "icon": "brain.head.profile",
+      "featured": true
+    },
+    {
+      "code": "nari-qwen3-asr-fast",
+      "name": "Qwen Fast (Nari)",
+      "description": "Live transcription with partial text while you speak",
+      "provider": "nari",
+      "category": "transcription",
+      "languages": [
+        "auto",
+        "ar",
+        "yue",
+        "zh",
+        "cs",
+        "da",
+        "nl",
+        "en",
+        "fil",
+        "fi",
+        "fr",
+        "de",
+        "el",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "mk",
+        "ms",
+        "fa",
+        "pl",
+        "pt",
+        "ro",
+        "ru",
+        "es",
+        "sv",
+        "th",
+        "tr",
+        "vi"
+      ]
+    },
+    {
+      "code": "nari-qwen3-asr",
+      "name": "Qwen Standard (Nari)",
+      "description": "Streaming Qwen transcription via Nari",
+      "provider": "nari",
+      "category": "transcription",
+      "languages": [
+        "auto",
+        "ar",
+        "yue",
+        "zh",
+        "cs",
+        "da",
+        "nl",
+        "en",
+        "fil",
+        "fi",
+        "fr",
+        "de",
+        "el",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "mk",
+        "ms",
+        "fa",
+        "pl",
+        "pt",
+        "ro",
+        "ru",
+        "es",
+        "sv",
+        "th",
+        "tr",
+        "vi"
+      ]
+    },
+    {
+      "code": "gpt-live-transcribe",
+      "name": "\u26a1\ufe0f Live (streaming)",
+      "description": "Lowest latency \u2014 text streams in while you speak",
+      "provider": "openai",
+      "category": "transcription",
+      "pricePerMinuteUsd": 0.017
+    },
+    {
+      "code": "gemini-3.5-transcribe-live",
+      "name": "\ud83d\ude80 Live (Gemini)",
+      "description": "Fastest streaming transcription \u2014 text appears as you speak",
+      "provider": "google",
+      "category": "transcription"
+    },
+    {
+      "code": "gemini-3.5-transcribe",
+      "name": "Gemini 3.5 Transcribe",
+      "description": "High-accuracy transcription for recorded audio",
+      "provider": "google",
+      "category": "transcription"
+    },
+    {
+      "code": "gpt-4o-transcribe",
+      "name": "GPT-4o Transcribe",
+      "description": "Previous-generation high-quality OpenAI transcription",
+      "provider": "openai",
+      "category": "transcription"
+    },
+    {
+      "code": "deepgram-nova-3",
+      "name": "Deepgram Nova-3",
+      "description": "High-accuracy transcription via HTTP",
+      "provider": "deepgram",
+      "category": "transcription"
+    },
+    {
+      "code": "deepgram-nova-3-ws",
+      "name": "Deepgram Nova-3 (streaming)",
+      "description": "Ultra-low latency streaming via WebSocket (~270ms tail)",
+      "provider": "deepgram",
+      "category": "transcription"
+    },
+    {
+      "code": "cartesia-ink",
+      "name": "Cartesia Ink",
+      "description": "Fast, accurate transcription from Cartesia",
+      "provider": "cartesia",
+      "category": "transcription"
+    },
+    {
+      "code": "groq-whisper-v3",
+      "name": "Whisper Large v3",
+      "description": "More accurate Whisper on Groq, still fast",
+      "provider": "groq",
+      "category": "transcription"
+    },
+    {
+      "code": "microsoft/mai-transcribe-2.5",
+      "name": "MAI-Transcribe 2.5",
+      "description": "Newest Microsoft transcription: most accurate, a little slower on short takes",
+      "provider": "azure",
+      "category": "transcription"
+    }
+  ],
+  "chat": [
+    {
+      "code": "gpt-6-luna",
+      "name": "Luna",
+      "description": "Fast GPT-6 for everyday Coworker actions, no reasoning delay",
+      "provider": "openai",
+      "category": "chat",
+      "default": true,
+      "tier": "fast",
+      "featured": true
+    },
+    {
+      "code": "gpt-5.6-terra",
+      "name": "Terra",
+      "description": "Balanced GPT-5.6 intelligence for drafting and tool use",
+      "provider": "openai",
+      "category": "chat",
+      "tier": "balanced",
+      "featured": true
+    },
+    {
+      "code": "gpt-5.6-sol",
+      "name": "Sol",
+      "description": "Highest-capability GPT-5.6 for demanding work",
+      "provider": "openai",
+      "category": "chat",
+      "tier": "smart"
+    },
+    {
+      "code": "claude-haiku-5-5",
+      "name": "Haiku",
+      "description": "Claude Haiku 5.5: fast, cheap and good at rewriting in your tone",
+      "provider": "anthropic",
+      "category": "chat",
+      "tier": "fast"
+    }
+  ],
+  "speech": [
+    {
+      "code": "nari-qwen3-tts-fast",
+      "name": "Qwen TTS Fast (Nari)",
+      "description": "Low-latency multilingual speech, streamable as raw PCM",
+      "provider": "nari",
+      "category": "speech",
+      "default": true,
+      "tier": "fast",
+      "languages": [
+        "zh",
+        "en",
+        "fr",
+        "de",
+        "it",
+        "ja",
+        "ko",
+        "pt",
+        "es"
+      ],
+      "voices": [
+        {
+          "id": "alec",
+          "name": "Alec",
+          "description": "Male \u00b7 British English. Light in tone, with animated phrasing and an inquisitive feel."
+        }
+      ]
+    }
+  ]
+}

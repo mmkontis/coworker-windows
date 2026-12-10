@@ -1,44 +1,38 @@
 #!/bin/bash
-# Build Coworker for Windows from a Mac, on GitHub's free runners for public repositories.
+# Build an unmerged Coworker for Windows change from a Mac, on GitHub's free runners for public repositories.
 #
-# The HumanlikeAI repository is private and its Actions budget can be used up; a public repository builds for free.
-# This copies only this folder (Humanlike-apps/coworker-windows, no history, no docs/) to the public repository
-# mmkontis/coworker-windows, waits for its "Coworker Windows build" run and downloads the installer it made, then
-# waits for its "Coworker Windows end-to-end" run (.github/workflows/e2e.yml: the real app dictating into Notepad).
+# The public repository mmkontis/coworker-windows mirrors this folder. Its main is not pushed from here: after every
+# change on the monorepo's main, scripts/ci/windows-mirror.mjs pushes this folder's history there (local-ci
+# --after-merge). This script is for work that is not on main yet: it copies this folder as it is on disk (tracked and
+# new files, no docs/ or store/) to a try branch of the mirror, waits for its "Coworker Windows build" run, downloads
+# the installer it made, then waits for its "Coworker Windows end-to-end" run.
 #
-#   installer/public_build.sh                 # push to the branch "main" there, wait, download
-#   installer/public_build.sh try-something   # another branch, for a build you are not ready to keep
-#   NO_WAIT=1 installer/public_build.sh       # push only; prints the run to watch
+#   installer/public_build.sh try-something   # push to the branch try-something there, wait, download
+#   NO_WAIT=1 installer/public_build.sh try-x # push only; prints the runs to watch
 #
-# Nothing secret leaves this Mac: the copy is refused when a file looks like it holds a key, the workflow uses
-# no secrets, and the update signature is made here afterwards (installer/sign_update_mac.sh).
+# Nothing private leaves this Mac: before the push, the copy goes through the mirror's scan (gitleaks, key and signing
+# file names, and every URL and email address against scripts/ci/windows-mirror-allow.json); any hit stops it. The
+# workflows use no secrets, and the update signature is made here afterwards (installer/sign_update_mac.sh).
 set -euo pipefail
 APP_DIR=$(cd "$(dirname "$0")/.." && pwd)
 REPO="${COWORKER_WINDOWS_PUBLIC_REPO:-mmkontis/coworker-windows}"
-BRANCH="${1:-main}"
+BRANCH="${1:-}"
 CLONE="${COWORKER_WINDOWS_PUBLIC_CLONE:-$HOME/Library/Caches/coworker-windows-public}"
 OUT="${COWORKER_WINDOWS_OUT:-$APP_DIR/installer/release}"
+SCAN="$APP_DIR/../../scripts/ci/windows-mirror.mjs"
+
+if [[ -z "$BRANCH" || "$BRANCH" == main || "$BRANCH" == archive/* ]]; then
+  echo "Name a try branch (installer/public_build.sh try-something). The mirror's main comes from the monorepo's main:" >&2
+  echo "  node scripts/ci/windows-mirror.mjs --push --wait    (from the repository root)" >&2
+  exit 2
+fi
+[[ -f "$SCAN" ]] || { echo "No $SCAN: run this from a HumanlikeAI checkout that has scripts/ci." >&2; exit 2; }
 
 cd "$APP_DIR"
 # Tracked files plus new ones that are not ignored, so a build can be tried before it is committed.
 FILES=$(mktemp)
 trap 'rm -f "$FILES"' EXIT
-git ls-files -co --exclude-standard | grep -v '^docs/' > "$FILES"
-
-# Refuse to publish anything that looks like a credential.
-PATTERN='(sk-[A-Za-z0-9_-]{20,}|sk_live_|sk_test_|pk_live_|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|GOCSPX-[A-Za-z0-9_-]{20,})'
-# (This script holds the pattern itself, so it is not scanned.)
-if grep -v '^installer/public_build.sh$' "$FILES" | tr '\n' '\0' | xargs -0 grep -nIE "$PATTERN" 2>/dev/null | cut -c1-120 | grep . ; then
-  echo 'These lines look like credentials. Nothing was published.' >&2; exit 1
-fi
-if grep -E '(^|/)(\.env[^/]*|[^/]*\.(key|pfx|p12|pem))$' "$FILES"; then
-  echo 'These files look like key material. Nothing was published.' >&2; exit 1
-fi
-# The end-to-end test's fake server lists the server's models; that list lives with the server, outside this folder.
-MODELS="$APP_DIR/../../Humanlike-node/plugins/coworker/models.baseline.json"
-if [[ -f "$MODELS" ]] && grep -nIE "$PATTERN" "$MODELS" | cut -c1-120 | grep . ; then
-  echo "$MODELS has lines that look like credentials. Nothing was published." >&2; exit 1
-fi
+git ls-files -co --exclude-standard | grep -v -E '^(docs|store)/' > "$FILES"
 
 if [[ ! -d "$CLONE/.git" ]]; then
   rm -rf "$CLONE"; mkdir -p "$(dirname "$CLONE")"
@@ -57,9 +51,8 @@ fi
 # The clone becomes exactly the list above.
 find "$CLONE" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 rsync -a --files-from="$FILES" "$APP_DIR/" "$CLONE/"
-if [[ -f "$MODELS" ]]; then
-  cp "$MODELS" "$CLONE/tests/E2E/models.baseline.json"
-fi
+# The same scan as the mirror's main gets; any hit stops the push.
+node "$SCAN" --scan-dir "$CLONE"
 
 VERSION=$(sed -n 's:.*<AppVersion>\(.*\)</AppVersion>.*:\1:p' Coworker.csproj | head -1)
 BUILD=$(sed -n 's:.*<AppBuild>\(.*\)</AppBuild>.*:\1:p' Coworker.csproj | head -1)
@@ -69,7 +62,8 @@ git -C "$CLONE" add -A
 if git -C "$CLONE" diff --cached --quiet; then
   echo "Nothing changed since the last push to $REPO ($BRANCH)."
 else
-  git -C "$CLONE" -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" commit --quiet \
+  # The mirror's public identity (the GitHub account's noreply address), never this Mac's git email.
+  git -C "$CLONE" -c user.name=mmkontis -c user.email=62627486+mmkontis@users.noreply.github.com commit --quiet \
     -m "Coworker for Windows $VERSION (build $BUILD)" -m "Source: HumanlikeAI $SOURCE" \
     -m "Co-Authored-By: Claude <noreply@anthropic.com>"
   git -C "$CLONE" push --quiet origin "$BRANCH"

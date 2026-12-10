@@ -92,23 +92,27 @@ Then, as with the Mac: commit `appcast-windows.xml` and `latest.json` together (
 
 ## Building from a Mac (no Windows machine)
 
-The app only builds on Windows, and the private HumanlikeAI repository's Actions budget can be used up. Public
-repositories build for free, so the Windows app has a public build mirror: **https://github.com/mmkontis/coworker-windows**
-(this folder only, without `docs/` and without history). Its workflow is `.github/workflows/build.yml` in this
-folder; inside the monorepo that file does nothing.
+The app only builds on Windows, and the private HumanlikeAI repository runs no GitHub Actions. Public repositories
+build for free, so the Windows app has a public build mirror: **https://github.com/mmkontis/coworker-windows**. Its main
+is this folder's history from the monorepo's main (without `docs/` and `store/`), pushed after every merge by the
+monorepo's `scripts/ci/windows-mirror.mjs` after a secret scan. Its workflows are `.github/workflows/build.yml` and
+`e2e.yml` in this folder; inside the monorepo they do nothing.
 
 ```bash
+# from the monorepo root, once the change is on main and the mirror's runs are green
+node scripts/ci/windows-mirror.mjs --download Humanlike-apps/coworker-windows/installer/release
 cd Humanlike-apps/coworker-windows
-installer/public_build.sh            # copy this folder there, wait for the run, download the installer
 installer/sign_update_mac.py installer/release/Coworker-1.0.0-win-x64.exe --notes release-notes.html \
     --base-url https://github.com/mmkontis/coworker-windows/releases/download/v1.0.0 --update-appcast
 gh release create v1.0.0 installer/release/Coworker-1.0.0-win-x64.exe --repo mmkontis/coworker-windows \
     --title "Coworker for Windows 1.0.0" --notes-file release-notes.html
 ```
 
-- `public_build.sh` refuses to copy anything that looks like a credential, and the workflow uses no secrets. The
-  run restores, builds, runs the updater and text rules tests, publishes, compiles `Coworker.iss`, then installs
-  the installer silently, checks the app stays running and uninstalls it.
+- Nothing reaches the mirror without the scan (gitleaks, key file names, every URL and email address against an
+  allowlist), and the workflows use no secrets. The build run restores, builds, runs all updater and text rules
+  tests, publishes, compiles `Coworker.iss`, then installs the installer silently, checks the app stays running and
+  uninstalls it; `e2e.yml` dictates into Notepad with the real app. `installer/public_build.sh try-<name>` does the same
+  for work that is not on main yet.
 - The update key is **the Mac's Sparkle key** (login Keychain, account `coworker`; public half in `UpdatePublicKey`,
   the same value as the Mac's `SUPublicEDKey`). One key signs both apps' updates, so there is one key to keep safe:
   a copy of the seed is in `~/.config/coworker-release/` on the release Mac. `sign_update_mac.py` signs with
