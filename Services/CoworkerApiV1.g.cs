@@ -216,13 +216,13 @@ public static class CoworkerApiV1
 
     /// <summary>
     /// POST, signed in. Where a long recording is uploaded, straight to storage (step 1 of 2).
-    /// No app calls it yet.
+    /// Called today by: mac.
     /// </summary>
     public const string RecordingsUploadUrl = "/coworker/v1/recordings/upload-url";
 
     /// <summary>
     /// POST, signed in. A long recording uploaded to storage, registered (step 2 of 2).
-    /// No app calls it yet.
+    /// Called today by: mac.
     /// </summary>
     public const string RecordingsUploaded = "/coworker/v1/recordings/uploaded";
 
