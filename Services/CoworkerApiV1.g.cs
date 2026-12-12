@@ -215,6 +215,18 @@ public static class CoworkerApiV1
     public const string RecordingsUpload = "/coworker/v1/recordings/upload";
 
     /// <summary>
+    /// POST, signed in. Where a long recording is uploaded, straight to storage (step 1 of 2).
+    /// No app calls it yet.
+    /// </summary>
+    public const string RecordingsUploadUrl = "/coworker/v1/recordings/upload-url";
+
+    /// <summary>
+    /// POST, signed in. A long recording uploaded to storage, registered (step 2 of 2).
+    /// No app calls it yet.
+    /// </summary>
+    public const string RecordingsUploaded = "/coworker/v1/recordings/uploaded";
+
+    /// <summary>
     /// POST, signed in. A client event (latency, paste, diagnostics; never the dictated text).
     /// Called today by: mac, windows, android, ios, linux.
     /// </summary>
@@ -911,6 +923,8 @@ public static class CoworkerApiV1
         ["translate.stream"] = new("translate.stream", "WS", "/coworker/v1/translate/stream", AuthKind.User, RouteStatus.Live),
         ["lite.stream"] = new("lite.stream", "WS", "/coworker/v1/lite/stream", AuthKind.User, RouteStatus.Live),
         ["recordings.upload"] = new("recordings.upload", "POST", "/coworker/v1/recordings/upload", AuthKind.User, RouteStatus.Live),
+        ["recordings.upload_url"] = new("recordings.upload_url", "POST", "/coworker/v1/recordings/upload-url", AuthKind.User, RouteStatus.Live),
+        ["recordings.uploaded"] = new("recordings.uploaded", "POST", "/coworker/v1/recordings/uploaded", AuthKind.User, RouteStatus.Live),
         ["telemetry"] = new("telemetry", "POST", "/coworker/v1/telemetry", AuthKind.User, RouteStatus.Live),
         ["autofix.feedback"] = new("autofix.feedback", "POST", "/coworker/v1/autofix/feedback", AuthKind.User, RouteStatus.Live),
         ["app_icons"] = new("app_icons", "GET", "/coworker/v1/app-icons", AuthKind.User, RouteStatus.Live),
