@@ -119,7 +119,7 @@
                             <TextBlock Text="Record on this PC" FontSize="15" FontWeight="SemiBold"/>
                             <TextBox x:Name="TitleBox" PlaceholderText="Meeting title (optional)" CornerRadius="8" MaxLength="150" AutomationProperties.AutomationId="meeting-title"/>
                             <CheckBox x:Name="IncludeSystem" IsChecked="True" Content="Include system audio" AutomationProperties.AutomationId="meeting-system"/>
-                            <TextBlock Text="Records your microphone. System audio includes all apps and notifications on the default output. Ask everyone first. Save uploads audio for notes and a transcript." Style="{StaticResource Hint}"/>
+                            <TextBlock Text="Records your microphone. System audio can include other apps and notifications across audio devices. Ask everyone first. Save uploads audio for notes and a transcript." Style="{StaticResource Hint}"/>
                             <Button Click="StartRecording" CornerRadius="8" Style="{StaticResource AccentButtonStyle}" Background="{StaticResource CwAccentBrush}"
                                     HorizontalAlignment="Stretch" Padding="12,9" AutomationProperties.AutomationId="meeting-record">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
