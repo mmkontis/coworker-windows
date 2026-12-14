@@ -27,12 +27,8 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                    <Button x:Name="AddButton" Click="OnToggleAddForm">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon x:Name="AddIcon" Glyph="&#xE710;" FontSize="12" />
-                            <TextBlock x:Name="AddText" Text="Add word" FontSize="13"
-                                       FontWeight="SemiBold" />
-                        </StackPanel>
+                    <Button Click="ToggleSearch" AutomationProperties.AutomationId="dictionary-search" AutomationProperties.Name="Search dictionary" ToolTipService.ToolTip="Search">
+                        <FontIcon Glyph="&#xE721;" FontSize="13"/>
                     </Button>
                     <Button Click="OnRefresh" ToolTipService.ToolTip="Sync dictionary">
                         <FontIcon Glyph="&#xE72C;" FontSize="13" />
@@ -41,7 +37,7 @@
             </Grid>
 
             <!-- Search -->
-            <Grid CornerRadius="10" Padding="12,10"
+            <Grid x:Name="SearchPanel" Visibility="Collapsed" CornerRadius="10" Padding="8,2"
                   Background="{ThemeResource ControlFillColorDefaultBrush}"
                   BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                   BorderThickness="1">
@@ -65,46 +61,27 @@
             </Grid>
         </StackPanel>
 
-        <Border Grid.Row="1" Height="1"
-                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <Border Grid.Row="1" Margin="24,0" Padding="5,4" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="10">
+            <Grid ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="0.7*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="NewWordBox" PlaceholderText="Add a word or phrase" AutomationProperties.Name="Word or phrase"
+                         BorderThickness="0" Background="Transparent" FontSize="14"/>
+                <TextBox Grid.Column="1" x:Name="NewShortcutBox" PlaceholderText="Replace with…" AutomationProperties.Name="Optional replacement"
+                         BorderThickness="0" Background="Transparent" FontSize="14"/>
+                <Button Grid.Column="2" x:Name="CancelEdit" Visibility="Collapsed" Click="OnCancelEdit" Content="Cancel"/>
+                <Button Grid.Column="3" x:Name="SaveEntry" Click="OnSaveEntry" Style="{StaticResource AccentButtonStyle}" CornerRadius="7" Content="+ Add"/>
+            </Grid>
+        </Border>
 
         <!-- Content -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="ContentPanel" Spacing="0" Padding="0,0,0,32" />
         </ScrollViewer>
-
-        <!-- Add Form Overlay -->
-        <Border x:Name="AddFormPanel" Grid.Row="2" Visibility="Collapsed"
-                VerticalAlignment="Top" Margin="24,20,24,0"
-                CornerRadius="12" Padding="0"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="#402473F2" BorderThickness="1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox x:Name="NewWordBox" PlaceholderText="Word or phrase"
-                         BorderThickness="0" Background="Transparent"
-                         FontSize="14" Padding="14,12" />
-                <FontIcon Grid.Column="1" Glyph="&#xE72A;" FontSize="12"
-                          Foreground="#992473F2" Margin="0" VerticalAlignment="Center" />
-                <TextBox Grid.Column="2" x:Name="NewShortcutBox"
-                         PlaceholderText="Replaces with…"
-                         BorderThickness="0" Background="Transparent"
-                         FontSize="14" Padding="14,12" />
-                <Button Grid.Column="3" Click="OnSaveEntry" Margin="0,0,8,0"
-                        VerticalAlignment="Center" Width="36" Height="36"
-                        CornerRadius="18" Padding="0">
-                    <Button.Background>
-                        <SolidColorBrush Color="{StaticResource CwAccentColor}" />
-                    </Button.Background>
-                    <FontIcon Glyph="&#xE73E;" FontSize="13" Foreground="White" />
-                </Button>
-            </Grid>
-        </Border>
 
         <!-- Empty State -->
         <StackPanel x:Name="EmptyState" Grid.Row="2"
@@ -119,13 +96,6 @@
                        FontSize="14"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        TextAlignment="Center" TextWrapping="Wrap" />
-            <Button Click="OnToggleAddForm" HorizontalAlignment="Center"
-                    Padding="24,12" CornerRadius="10">
-                <Button.Background>
-                    <SolidColorBrush Color="{StaticResource CwAccentColor}" />
-                </Button.Background>
-                <TextBlock Text="Add First Entry" FontWeight="SemiBold" Foreground="White" />
-            </Button>
         </StackPanel>
 
         <!-- Loading -->

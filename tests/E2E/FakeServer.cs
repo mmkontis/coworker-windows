@@ -161,9 +161,9 @@ internal sealed class FakeServer : IDisposable
                     break;
                 case ("GET", CoworkerApiV1.PlaybooksList):
                     await Json(context, 200, new { playbooks = new[] {
-                        new { id="p1", name="Reply to a client", description="Short, warm, one clear next step", example_count=4 },
-                        new { id="p2", name="Project update", description="Explain progress and next steps", example_count=2 },
-                        new { id="p3", name="Meeting notes", description="Decisions and action items", example_count=1 }
+                        new { id="p1", name="Reply to a client", description="Short, warm, one clear next step", example_count=4, updated_at=DateTime.UtcNow.AddDays(-0).ToString("o") },
+                        new { id="p2", name="Project update", description="Explain progress and next steps", example_count=2, updated_at=DateTime.UtcNow.AddDays(-3).ToString("o") },
+                        new { id="p3", name="Meeting notes", description="Decisions and action items", example_count=1, updated_at=DateTime.UtcNow.AddDays(-6).ToString("o") }
                     } });
                     break;
                 case ("GET", var history) when history == CoworkerApiV1.HistoryList(UserId):

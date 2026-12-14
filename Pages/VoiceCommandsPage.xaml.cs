@@ -115,7 +115,6 @@ public sealed partial class VoiceCommandsPage : Page
         await LoadCommandsAsync();
     }
 
-    private void OnBackClick(object sender, RoutedEventArgs e) => NavigationService.Shared.Navigate(AppTab.Home);
 
     // MARK: - Form open / close
 

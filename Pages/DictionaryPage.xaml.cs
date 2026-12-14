@@ -16,7 +16,6 @@ public sealed partial class DictionaryPage : Page
 {
     private List<DictionaryEntry> _entries = new();
     private string _searchText = "";
-    private bool _addFormVisible;
 
     /// The entry the form is editing, or null when it adds a new one.
     private DictionaryEntry? _editing;
@@ -83,7 +82,7 @@ public sealed partial class DictionaryPage : Page
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(24, 20, 24, 12) };
         header.Children.Add(new TextBlock
         {
-            Text = "All words", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Text = _searchText.Length == 0 ? "All words" : "Search results", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
         });
         header.Children.Add(new TextBlock
@@ -103,11 +102,11 @@ public sealed partial class DictionaryPage : Page
     {
         var card = new Border
         {
-            CornerRadius = new CornerRadius(12), Margin = new Thickness(24, 0, 24, 8),
+            Margin = new Thickness(24, 0, 24, 0),
             Padding = new Thickness(16, 10, 16, 10),
-            Background = new SolidColorBrush(Color.FromArgb(0x0F, 0x24, 0x73, 0xF2)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x2E, 0x24, 0x73, 0xF2)),
-            BorderThickness = new Thickness(1)
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+            BorderThickness = new Thickness(0,0,0,1)
         };
 
         var row = new Grid();
@@ -117,10 +116,12 @@ public sealed partial class DictionaryPage : Page
 
         // Left: word + type badge + definition
         var left = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
-        var wordRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var wordRow = new Grid { ColumnSpacing = 6 };
+        wordRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        wordRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         wordRow.Children.Add(new TextBlock
         {
-            Text = entry.Word, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            Text = entry.Word, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis
         });
 
         var badge = new Border
@@ -130,9 +131,10 @@ public sealed partial class DictionaryPage : Page
         };
         badge.Child = new TextBlock
         {
-            Text = entry.TypeLabel, FontSize = 9, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Text = entry.TypeLabel, FontSize = 11,
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
         };
+        Grid.SetColumn(badge,1);
         wordRow.Children.Add(badge);
         left.Children.Add(wordRow);
 
@@ -238,22 +240,29 @@ public sealed partial class DictionaryPage : Page
         LoadingState.Visibility = state == "loading" ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void OnToggleAddForm(object sender, RoutedEventArgs e)
+    private void ToggleSearch(object sender, RoutedEventArgs e)
     {
-        if (_addFormVisible) HideForm();
-        else ShowForm(null);
+        if (SearchPanel.Visibility == Visibility.Visible)
+        {
+            SearchBox.Text = "";
+            SearchPanel.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            SearchPanel.Visibility = Visibility.Visible;
+            SearchBox.Focus(FocusState.Programmatic);
+        }
     }
 
-    /// Opens the form to add a new entry (<paramref name="entry"/> null) or to edit one.
-    private void ShowForm(DictionaryEntry? entry)
+    private void OnCancelEdit(object sender, RoutedEventArgs e) => HideForm();
+
+    private void ShowForm(DictionaryEntry entry)
     {
         _editing = entry;
-        _addFormVisible = true;
-        AddFormPanel.Visibility = Visibility.Visible;
-        AddIcon.Glyph = "\uE711";
-        AddText.Text = "Cancel";
-        NewWordBox.Text = entry?.Word ?? "";
-        NewShortcutBox.Text = entry?.Shortcut ?? "";
+        SaveEntry.Content = "Save";
+        CancelEdit.Visibility = Visibility.Visible;
+        NewWordBox.Text = entry.Word;
+        NewShortcutBox.Text = entry.Shortcut ?? "";
         NewWordBox.Focus(FocusState.Programmatic);
         NewWordBox.SelectionStart = NewWordBox.Text.Length;
     }
@@ -261,10 +270,9 @@ public sealed partial class DictionaryPage : Page
     private void HideForm()
     {
         _editing = null;
-        _addFormVisible = false;
-        AddFormPanel.Visibility = Visibility.Collapsed;
-        AddIcon.Glyph = "\uE710";
-        AddText.Text = "Add word";
+        SaveEntry.Content = "+ Add";
+        CancelEdit.Visibility = Visibility.Collapsed;
+        NewWordBox.Text = NewShortcutBox.Text = "";
     }
 
     private async void OnSaveEntry(object sender, RoutedEventArgs e)

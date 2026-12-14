@@ -14,6 +14,7 @@ public sealed class NavigationService
     private Frame? _frame;
 
     public AppTab CurrentTab { get; private set; } = AppTab.Home;
+    public AppTab BeforeSettings { get; private set; } = AppTab.Home;
 
     /// Raised after the frame navigated (UI thread).
     public event Action<AppTab>? Navigated;
@@ -39,6 +40,7 @@ public sealed class NavigationService
         var pageType = AppTabs.Get(tab).PageType;
         if (!force && context == null && _frame.Content?.GetType() == pageType) return;
 
+        if (tab == AppTab.Settings && CurrentTab != AppTab.Settings) BeforeSettings = CurrentTab;
         CurrentTab = tab;
         _frame.Navigate(pageType, context, new SuppressNavigationTransitionInfo());
         Navigated?.Invoke(tab);

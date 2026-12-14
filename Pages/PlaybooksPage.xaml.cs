@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Coworker.Models;
 using Coworker.Services;
 
@@ -135,37 +134,6 @@ public sealed partial class PlaybooksPage : Page
 
         DialogOverlay.Visibility = Visibility.Collapsed;
         RefreshList();
-    }
-
-    private void OnCardPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Border border)
-        {
-            var actions = FindDescendant<StackPanel>(border, "CardActions");
-            if (actions != null) actions.Opacity = 1;
-        }
-    }
-
-    private void OnCardPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Border border)
-        {
-            var actions = FindDescendant<StackPanel>(border, "CardActions");
-            if (actions != null) actions.Opacity = 0;
-        }
-    }
-
-    private static T? FindDescendant<T>(DependencyObject parent, string name) where T : FrameworkElement
-    {
-        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent);
-        for (int i = 0; i < count; i++)
-        {
-            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
-            if (child is T typed && typed.Name == name) return typed;
-            var result = FindDescendant<T>(child, name);
-            if (result != null) return result;
-        }
-        return null;
     }
 }
 
