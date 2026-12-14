@@ -88,7 +88,7 @@ internal static class Program
                 await Task.Delay(750);
                 CaptureHome(appWindow, outDir, "restored");
             }
-            await WalkPages(appWindow, outDir);
+            await WalkPages(appWindow, outDir, server);
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
@@ -261,7 +261,7 @@ internal static class Program
         return rect;
     }
 
-    private static async Task WalkPages(Window window, string output)
+    private static async Task WalkPages(Window window, string output, FakeServer server)
     {
         async Task<AutomationElement> Find(string id, bool byName = false)
         {
@@ -277,7 +277,15 @@ internal static class Program
         async Task Open(string id, string name, bool byName = false)
         {
             (await Find(id, byName)).Click();
-            await Task.Delay(name == "workflows" ? 2800 : 900);
+            // Edge can start more slowly than a native page on a cold machine.
+            if (name == "workflows") await server.WorkflowPaint.WaitAsync(TimeSpan.FromSeconds(25));
+            if (name == "analytics")
+            {
+                // Leave the chart unobstructed when a new page appears under the mouse.
+                var title = (await Find("analytics-title")).BoundingRectangle;
+                FlaUI.Core.Input.Mouse.MoveTo(new System.Drawing.Point(title.Left + 8, title.Top + 8));
+            }
+            await Task.Delay(900);
             SaveScreen(window, output, name);
             Console.WriteLine($"Checked screen {name}");
         }
