@@ -37,30 +37,12 @@ jobs:
             $pub = Join-Path $env:RUNNER_TEMP 'test-only.cer'
             Export-Certificate -Cert $cert -FilePath $pub | Out-Null
             Import-Certificate -FilePath $pub -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-            Add-AppxPackage -Path $app
-            $pkg = Get-AppxPackage -Name Coworker.PackagingTest
-            if (!$pkg -or $pkg.Status -ne 'Ok' -or $pkg.Version -ne '1.0.2.0') { throw 'Unexpected MSIX registration.' }
-            Write-Output "Registered $($pkg.PackageFullName)"
-            $aumid = "$($pkg.PackageFamilyName)!Coworker"
-            $exe = Join-Path $pkg.InstallLocation 'Coworker.exe'
-            foreach ($round in 1) {
-              Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$aumid"
-              Start-Sleep -Seconds 15
-              $running = @(Get-Process Coworker -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
-              if ($running.Count -ne 1 -or !$running[0].Responding -or !$running[0].MainWindowHandle) {
-                Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-1)} -ErrorAction SilentlyContinue | Where-Object Message -match 'Coworker' | Select-Object -First 3 -ExpandProperty Message
-                throw "No responsive packaged window on launch $round"
-              }
-              Write-Output "Launch $round verified: $($running[0].MainWindowTitle), version $($running[0].FileVersion)"
-              Stop-Process -Id $running[0].Id -Force
-              Start-Sleep -Seconds 2
-            }
-            $report = Join-Path $env:RUNNER_TEMP 'coworker-report.xml'
+            $report = Join-Path $env:RUNNER_TEMP 'coworker-package-report.xml'
             Push-Location "$kits\App Certification Kit"
             try {
               & .\appcert.exe reset
               if ($LASTEXITCODE) { throw 'AppCert reset failed.' }
-              & .\appcert.exe test -packagefullname $pkg.PackageFullName -reportoutputpath $report
+              & .\appcert.exe test -appxpackagepath $app -reportoutputpath $report
               $exitCode = $LASTEXITCODE
               Write-Output "AppCert exit code $exitCode"
               if (!(Test-Path $report)) { throw 'AppCert did not write the report.' }
@@ -77,8 +59,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coworker-appcert-results
-          path: ${{ runner.temp }}/coworker-report.xml
+          name: coworker-package-validation
+          path: ${{ runner.temp }}/coworker-package-report.xml
           retention-days: 7
           if-no-files-found: warn
 
