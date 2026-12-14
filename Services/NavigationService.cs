@@ -32,15 +32,15 @@ public sealed class NavigationService
 
     /// Opens a tab's page. Choosing the tab that is already open keeps the page as it is (Mac: the
     /// tab switch does not fire), unless <paramref name="force"/> asks for a fresh page.
-    public void Navigate(AppTab tab, bool force = false)
+    public void Navigate(AppTab tab, bool force = false, string? context = null)
     {
         if (_frame == null) return;
 
         var pageType = AppTabs.Get(tab).PageType;
-        if (!force && _frame.Content?.GetType() == pageType) return;
+        if (!force && context == null && _frame.Content?.GetType() == pageType) return;
 
         CurrentTab = tab;
-        _frame.Navigate(pageType, null, new SuppressNavigationTransitionInfo());
+        _frame.Navigate(pageType, context, new SuppressNavigationTransitionInfo());
         Navigated?.Invoke(tab);
     }
 }

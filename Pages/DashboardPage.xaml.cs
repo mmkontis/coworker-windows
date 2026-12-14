@@ -130,7 +130,7 @@ public sealed partial class DashboardPage : Page
                 var day = week[i];
                 WeekBars.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 var body = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom };
-                body.Children.Add(new Border { Background = (Brush)Application.Current.Resources["CwAccentBrush"],
+                body.Children.Add(new Border { Background = (Brush)Application.Current.Resources["DeskChart"],
                     MaxWidth = 30, HorizontalAlignment = HorizontalAlignment.Stretch, Height = Math.Max(4, 56.0 * day.Words / max), Opacity = i == 6 ? 1 : .26, CornerRadius = new CornerRadius(4) });
                 body.Children.Add(new TextBlock { Text = day.Date.ToString("ddd", CultureInfo.CurrentCulture), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 11, Opacity = i == 6 ? 1 : .68 });
                 var button = new Button { Content = body, Tag = "Analytics", BorderThickness = new Thickness(0),
@@ -140,7 +140,9 @@ public sealed partial class DashboardPage : Page
                 var label = $"{day.Date:dddd}, {day.Words:N0} words";
                 AutomationProperties.SetName(button, label);
                 ToolTipService.SetToolTip(button, label);
-                button.Click += OnNavigate;
+                AutomationProperties.SetAutomationId(button, $"home-day-{i}");
+                button.Click += (_, _) => NavigationService.Shared.Navigate(AppTab.Analytics,
+                    context: day.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
                 Grid.SetColumn(button, i);
                 WeekBars.Children.Add(button);
             }

@@ -229,7 +229,7 @@ internal static class Program
         {
             ["isConnected"] = false,
             ["deviceId"] = FakeServer.DeviceId,
-            ["hasCompletedOnboarding"] = true,
+            ["hasCompletedOnboarding"] = false,
             ["dictationShortcut"] = "Ctrl+Shift",
             ["translateShortcutEnabled"] = true,
             ["translateShortcut"] = "Alt+Win",
@@ -282,12 +282,45 @@ internal static class Program
         }
         if ((await Find("week-tip")).Name != "TIP FROM YOUR WEEK") throw new InvalidOperationException("Weekly tip label changed");
         await Open("home-analytics","analytics");
+        await Find("analytics-words");
+        await Open("range-7","analytics-7");
+        if (string.Concat((await Find("analytics-words")).Name.Where(char.IsDigit)) != "5854")
+            throw new InvalidOperationException("Seven day total differs from the seven fixture days");
+        if (string.Concat((await Find("analytics-all")).Name.Where(char.IsDigit)) != "174580")
+            throw new InvalidOperationException("Lifetime word total changed with the selected period");
+        await Open("chart-day-1","analytics-marked");
+        if (!(await Find("daily-readout")).Name.Replace(",", "").Contains("1050"))
+            throw new InvalidOperationException("The selected day does not match the second bar");
+        await Open("range-90","analytics-90");
+        await Find("chart-day-89");
+        await Open("range-30","analytics-30");
+        await Find("chart-day-29");
+        await Open("analytics-speed","typing");
+        await Open("analytics-speed","typing-closed");
+        await Open("usage-0","filtered");
+        if (!(await Find("history-summary")).Name.StartsWith("1 transcription "))
+            throw new InvalidOperationException("Selecting an app should narrow history");
+        await Open("history-filter-0","history");
+        if (!(await Find("history-summary")).Name.StartsWith("4 transcriptions "))
+            throw new InvalidOperationException("All apps should restore the complete list");
+        await Open("history-search","history-search");
+        await Open("nav-Home","home-preselected");
+        await Open("home-day-0","analytics-from-home");
+        if (!(await Find("daily-readout")).Name.Contains("490 words"))
+            throw new InvalidOperationException("Analytics did not open on the day chosen on Home");
         await Open("nav-History","history");
         await Open("nav-Transcribe","record");
         await Open("nav-Playbooks","playbooks");
         await Open("nav-Dictionary","dictionary");
         await Open("nav-VoiceCommands","shortcuts");
         await Open("nav-Settings","settings");
+        var scroll = (await Find("settings-scroll")).Patterns.Scroll.Pattern;
+        foreach (var percent in new[] { 20, 40, 60, 80, 100 })
+        {
+            scroll.SetScrollPercent(-1, percent);
+            await Task.Delay(600);
+            SaveScreen(window, output, $"settings-{percent}");
+        }
         await Open("nav-Chat","chat");
         await Open("account-menu","profile");
         await Open("Workflows","workflows",true);
@@ -322,7 +355,7 @@ internal static class Program
     private static Window SignIn(UIA3Automation automation, Process app, string output)
     {
         Window? window = null;
-        AutomationElement WaitFor(string id)
+        AutomationElement WaitFor(string id, bool byName = false)
         {
             var deadline = DateTime.UtcNow.AddSeconds(35);
             while (!app.HasExited && DateTime.UtcNow < deadline)
@@ -330,7 +363,7 @@ internal static class Program
                 var candidates = automation.GetDesktop().FindAllChildren(cf => cf.ByProcessId(app.Id));
                 foreach (var candidate in candidates)
                 {
-                    if (candidate.FindFirstDescendant(cf => cf.ByAutomationId(id)) is { } field && !field.IsOffscreen && field.IsEnabled)
+                    if (candidate.FindFirstDescendant(cf => byName ? cf.ByName(id) : cf.ByAutomationId(id)) is { } field && !field.IsOffscreen && field.IsEnabled)
                     {
                         window = candidate.AsWindow();
                         return field;
@@ -340,6 +373,16 @@ internal static class Program
             }
             throw new InvalidOperationException($"Login control unavailable: {id}");
         }
+        foreach (var step in new[] { "welcome", "microphone", "paste" })
+        {
+            var next = WaitFor(step == "welcome" ? "Get Started" : "Continue", true);
+            window!.SetForeground();
+            Thread.Sleep(500);
+            SaveScreen(window!, output, step);
+            next.Click();
+            Thread.Sleep(750);
+        }
+        SaveScreen(window!, output, "ready");
         var email = WaitFor("login-email");
         Thread.Sleep(500);
         SaveScreen(window!, output, "signin");
