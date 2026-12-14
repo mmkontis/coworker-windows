@@ -38,6 +38,36 @@ try {
         $manifest.Package.Properties.PublisherDisplayName = $PublisherDisplayName
     }
     $manifest.Save((Join-Path $layout 'AppxManifest.xml'))
+    # Reindex the existing WinUI resource container using this package's identity.
+    # Work in a separate directory so no other publish files enter the index.
+    $makePri = Join-Path $tool.DirectoryName 'makepri.exe'
+    $priSource = Join-Path $work 'pri'
+    [void][IO.Directory]::CreateDirectory($priSource)
+    $resources = Join-Path $layout 'resources.pri'
+    $sourcePri = Join-Path $priSource 'resources.pri'
+    Move-Item $resources $sourcePri
+    $config = Join-Path $PSScriptRoot 'priconfig.xml'
+    $indexName = $identity.GetAttribute('Name')
+    & $makePri new /pr $priSource /cf $config /in $indexName /of $resources /o
+    if ($LASTEXITCODE -ne 0) { throw 'MakePri could not build the package resource index.' }
+
+    function Read-ResourceMap([string]$Path) {
+        $dump = Join-Path $work 'index.xml'
+        & $makePri dump /dt detailed /if $Path /of $dump /o | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'MakePri could not verify the resource index.' }
+        $map = ([xml](Get-Content -Raw -Encoding utf8 $dump)).PriInfo.ResourceMap
+        return $map
+    }
+    $originalMap = Read-ResourceMap $sourcePri
+    $packagedMap = Read-ResourceMap $resources
+    if ($packagedMap.GetAttribute('name') -cne $indexName) { throw 'Resource map and package name differ.' }
+    foreach ($node in 'NamedResource','Candidate') {
+        $before = $originalMap.GetElementsByTagName($node).Count
+        $after = $packagedMap.GetElementsByTagName($node).Count
+        if ($before -eq 0 -or $before -ne $after) { throw "Resource count changed for $node ($before to $after)." }
+        Write-Output "Verified $after $node entries."
+    }
+
     Add-Type -AssemblyName System.Drawing
     $assets = Join-Path $layout 'Assets'
     $icon = [Drawing.Image]::FromFile((Join-Path $assets 'coworker-icon.png'))

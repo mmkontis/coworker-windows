@@ -11,6 +11,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch the exact test package from the successful build
         uses: actions/download-artifact@v4
         with:
@@ -26,10 +27,15 @@ jobs:
           if ((Get-FileHash $original.FullName).Hash -ne '62e67137d120ba7b81c46b316198df32c26052dfeee753a31cf178444e624726') { throw 'Unexpected test build.' }
           if (Get-AppxPackage -Name Coworker.PackagingTest) { throw 'Test identity in use.' }
           $app = Join-Path $env:RUNNER_TEMP 'test-only.msix'
-          Copy-Item $original.FullName $app
           $kits = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10'
           $tool = Get-ChildItem "$kits\bin\10.*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
           if (!$tool) { throw 'No Windows SDK signing tool found.' }
+          $layout = Join-Path $env:RUNNER_TEMP 'working'
+          $out = Join-Path $env:RUNNER_TEMP 'repack'
+          & (Join-Path $tool.DirectoryName 'makeappx.exe') unpack /p $original.FullName /d $layout /o | Out-Null
+          if ($LASTEXITCODE) { throw 'Unpack failed.' }
+          & .\installer\msix\Build-Package.ps1 -TestIdentity -PublishDir $layout -OutputDir $out
+          Copy-Item (Join-Path $out $original.Name) $app
           $cert = New-SelfSignedCertificate -Subject 'CN=Coworker Packaging Test' -Type CodeSigningCert -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddHours(1)
           try {
             & $tool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $app
