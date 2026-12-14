@@ -115,8 +115,13 @@ public sealed partial class MainWindow : Window
         NavigationService.Shared.Navigate(AppTab.Settings);
     }
 
-    private static void OnNavigated(AppTab tab)
+    private void OnNavigated(AppTab tab)
     {
+        // Settings has its own rail, aligned with the main sidebar.
+        bool settings = tab == AppTab.Settings;
+        Sidebar.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumn(PageHost, settings ? 0 : 1);
+        Grid.SetColumnSpan(PageHost, settings ? 2 : 1);
         // Mac: selecting Home refetches the stats.
         if (tab == AppTab.Home) _ = AppState.Shared.RefreshStatsAsync();
     }

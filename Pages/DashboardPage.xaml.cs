@@ -99,7 +99,8 @@ public sealed partial class DashboardPage : Page
     private void OnNavigate(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string tag } && Enum.TryParse<AppTab>(tag, out var tab))
-            NavigationService.Shared.Navigate(tab);
+            NavigationService.Shared.Navigate(tab, context: tab == AppTab.Settings
+                ? (_tip % Tips.Length == 1 ? "paste" : "general") : null);
     }
 
     private async void Refresh()

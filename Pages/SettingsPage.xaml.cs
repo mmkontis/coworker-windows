@@ -15,7 +15,7 @@ using Windows.UI;
 
 namespace Coworker.Pages;
 
-/// Settings, in the section order and copy of the Mac SettingsPageView. Every control edits a real
+/// Settings, arranged in categories like the Mac SettingsPageView. Every control edits a real
 /// AppSettings value through <see cref="SettingsViewModel"/>.
 public sealed partial class SettingsPage : Page
 {
@@ -47,7 +47,8 @@ public sealed partial class SettingsPage : Page
         TranslateToCombo.ItemsSource = LanguageLists.Translation;
         MaxItemsCombo.ItemsSource = MaxItemOptions;
         BuildAudioQualityOptions();
-        VersionText.Text = VersionString();
+        VersionText.Text = RailVersion.Text = VersionString();
+        BuildCategories();
         if (PackageIdentity.IsPackaged) CheckForUpdatesButton.Visibility = Visibility.Collapsed;
 
         Loaded += OnLoaded;
@@ -56,6 +57,71 @@ public sealed partial class SettingsPage : Page
     }
 
     public SettingsViewModel ViewModel { get; } = new();
+
+    private string _category = "shortcuts";
+
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (e.Parameter is string sectionId && Categories.Children.OfType<Button>().Any(b => Equals(b.Tag,sectionId))) _category = sectionId;
+    }
+
+    private void BackToApp(object sender, RoutedEventArgs e) =>
+        NavigationService.Shared.Navigate(NavigationService.Shared.BeforeSettings);
+
+    private void BuildCategories()
+    {
+        foreach (var (sectionId, title, glyph) in new[]
+        {
+            ("shortcuts", "Shortcuts", "\uE765"),
+            ("language", "Language & translation", "\uE774"),
+            ("paste", "Paste & Auto-Enter", "\uE77F"),
+            ("permissions", "Permissions", "\uE72E"),
+            ("general", "General", "\uE713"),
+            ("audio", "Audio quality", "\uE720"),
+            ("about", "About & diagnostics", "\uE946")
+        })
+        {
+            var line = new Grid { ColumnSpacing = 13 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+            line.Children.Add(new FontIcon { Glyph=glyph, FontSize=16 });
+            var label = new TextBlock { Text=title, TextTrimming=TextTrimming.CharacterEllipsis, VerticalAlignment=VerticalAlignment.Center };
+            Grid.SetColumn(label,1);
+            line.Children.Add(label);
+            var marker = new Border { Width=3, Height=16, CornerRadius=new CornerRadius(2), Background=(Brush)Application.Current.Resources["DeskAccent"] };
+            Grid.SetColumn(marker,2);
+            line.Children.Add(marker);
+            var button = new Button { Content=line, Tag=sectionId, CornerRadius=new CornerRadius(10), BorderThickness=new Thickness(0),
+                HorizontalAlignment=HorizontalAlignment.Stretch, HorizontalContentAlignment=HorizontalAlignment.Stretch,
+                Padding=new Thickness(14,10,10,10) };
+            AutomationProperties.SetAutomationId(button,"settings-" + sectionId);
+            AutomationProperties.SetName(button,title);
+            button.Click += (_,_) => SelectCategory(sectionId);
+            Categories.Children.Add(button);
+        }
+    }
+
+    private void SelectCategory(string sectionId)
+    {
+        _category = sectionId;
+        foreach (var button in Categories.Children.OfType<Button>())
+        {
+            bool active = Equals(button.Tag, sectionId);
+            if (active) CategoryTitle.Text = AutomationProperties.GetName(button);
+            button.Background = active ? (Brush)Application.Current.Resources["SidebarSelectedFill"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            button.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            ((Grid)button.Content).Children[2].Opacity = active ? 1 : 0;
+            AutomationProperties.SetItemStatus(button, active ? "Selected" : "");
+        }
+        foreach (var section in Sections.Children.OfType<SettingsSection>())
+        {
+            bool supported = section != ToolsSection || SettingsPageHooks.CaptureScreenContext != null;
+            section.Visibility = supported && Equals(section.Tag, sectionId) ? Visibility.Visible : Visibility.Collapsed;
+        }
+        CategoryScroll.ChangeView(null,0,null,true);
+    }
 
     // MARK: - Lifecycle
 
@@ -69,7 +135,7 @@ public sealed partial class SettingsPage : Page
         if (App.MainWindow is { } window) window.Activated += OnWindowActivated;
 
         _ = RefreshStartupAsync();
-        ToolsSection.Visibility = SettingsPageHooks.CaptureScreenContext == null ? Visibility.Collapsed : Visibility.Visible;
+        SelectCategory(_category);
         RefreshMicrophone();
         SyncControls();
     }

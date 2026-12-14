@@ -18,28 +18,30 @@
         <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="White" />
     </Page.Resources>
 
-    <!-- Section order follows the Mac SettingsPageView: Permissions, Appearance, General, Voice
-         Shortcuts, Clipboard History, OpenRouter, Model & Language, On-device Model (not ported),
-         Audio Quality, Tools, App Actions, Diagnostics, About. -->
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <StackPanel Padding="24,14,24,16" Spacing="4">
-            <TextBlock Text="Settings" FontSize="26" FontWeight="Bold"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <TextBlock Text="Configure your preferences" FontSize="12"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
-
-        <ScrollViewer Grid.Row="1" AutomationProperties.AutomationId="settings-scroll" VerticalScrollBarVisibility="Auto">
-            <StackPanel Padding="24" Spacing="32">
-
+        <Grid.ColumnDefinitions><ColumnDefinition Width="259"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid Background="{StaticResource SidebarSurfaceBrush}" BorderThickness="0,0,1,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="12,10,12,16">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Button Background="Transparent" BorderThickness="0" Click="BackToApp" Margin="0,0,0,12"
+                    AutomationProperties.Name="Back from Settings" AutomationProperties.AutomationId="settings-back">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE76B;" FontSize="13"/>
+                    <TextBlock Text="Settings" FontSize="17" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Button>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="Categories" Spacing="4"/>
+            </ScrollViewer>
+            <TextBlock x:Name="RailVersion" Grid.Row="2" Margin="14,12,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <TextBlock x:Name="CategoryTitle" Margin="24,14,24,16" FontSize="26" FontWeight="Bold" AutomationProperties.HeadingLevel="Level1"/>
+            <ScrollViewer Grid.Row="1" x:Name="CategoryScroll" AutomationProperties.AutomationId="settings-scroll" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Sections" Padding="24,0,24,32" Spacing="24">
                 <!-- Permissions: Windows only gates the microphone; the Mac's Contacts, Accessibility
                      and Automation cards have no Windows counterpart. -->
-                <settings:SettingsSection Title="Permissions">
+                <settings:SettingsSection Tag="permissions" Title="Permissions">
                     <StackPanel Spacing="12">
                         <settings:PermissionCard x:Name="MicrophoneCard" Glyph="&#xE720;"
                                                  Title="Microphone Access"
@@ -48,7 +50,7 @@
                     </StackPanel>
                 </settings:SettingsSection>
 
-                <settings:SettingsSection Title="Appearance">
+                <settings:SettingsSection Tag="general" Title="Appearance">
                     <StackPanel Spacing="12">
                         <TextBlock Style="{StaticResource SettingsNoteStyle}"
                                    Text="Choose how Coworker looks. Clean follows your Windows light/dark setting." />
@@ -127,7 +129,7 @@
                 </settings:SettingsSection>
 
                 <!-- General: the Mac's Chat Mode and Functions switches belong to chat and are not ported. -->
-                <settings:SettingsSection Title="General">
+                <settings:SettingsSection Tag="general" Title="General">
                     <StackPanel Spacing="16">
                         <settings:SettingsRow Title="Paste dictation into last focused input"
                                               Subtitle="When starting from Coworker, return to your last field. Switching fields during recording leaves the text on your clipboard.">
@@ -141,16 +143,6 @@
                         </settings:SettingsRow>
                         <settings:SettingsRow Title="Proofread" Subtitle="Auto skips short takes. Clean corrects spelling and grammar. Enhanced checks every take.">
                             <ComboBox x:Name="ProofreadChoice" AutomationProperties.Name="Proofread" MinWidth="126" />
-                        </settings:SettingsRow>
-                        <settings:SettingsRow Title="Translation" Subtitle="Translate transcribed text">
-                            <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.TranslationEnabled, Mode=TwoWay}"
-                                                     AutomationProperties.Name="Translation" />
-                        </settings:SettingsRow>
-                        <settings:SettingsRow Title="Translate to"
-                                              Visibility="{x:Bind ViewModel.TranslationEnabled, Mode=OneWay}">
-                            <ComboBox x:Name="TranslateToCombo" Width="200" DisplayMemberPath="Name"
-                                      SelectedValuePath="Code" SelectionChanged="OnTranslateToChanged"
-                                      AutomationProperties.Name="Translate to" />
                         </settings:SettingsRow>
                         <settings:SettingsRow Title="Privacy Mode" Subtitle="Hide sensitive information">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.PrivacyModeEnabled, Mode=TwoWay}"
@@ -167,19 +159,8 @@
                     </StackPanel>
                 </settings:SettingsSection>
 
-                <!-- Dictionary: the words live on the server (/coworker/words) and are edited on the Dictionary page. -->
-                <settings:SettingsSection Title="Dictionary">
-                    <StackPanel Spacing="16">
-                        <settings:SettingsRow Title="Dictionary"
-                                              Subtitle="Names and words Coworker should spell right, and shortcuts that type longer text. Saved to your account and used in every dictation.">
-                            <Button Content="Open Dictionary" Click="OnOpenDictionary"
-                                    AutomationProperties.Name="Open Dictionary" />
-                        </settings:SettingsRow>
-                    </StackPanel>
-                </settings:SettingsSection>
-
                 <!-- Voice Shortcuts: the Mac's Chat Shortcut row belongs to chat and is not ported. -->
-                <settings:SettingsSection Title="Voice Shortcuts">
+                <settings:SettingsSection Tag="shortcuts" Title="Voice Shortcuts">
                     <StackPanel Spacing="16">
                         <TextBlock Style="{StaticResource SettingsNoteStyle}"
                                    Text="Hold a shortcut to record and release it to finish. Click the box, then either press a combo such as Ctrl + Shift + D, or hold modifiers on their own (Ctrl, Ctrl + Shift, Ctrl + Win) and let go." />
@@ -200,7 +181,18 @@
                     </StackPanel>
                 </settings:SettingsSection>
 
-                <settings:SettingsSection Title="Clipboard History">
+                <!-- Dictionary: the words live on the server (/coworker/words) and are edited on the Dictionary page. -->
+                <settings:SettingsSection Tag="shortcuts" Title="Dictionary">
+                    <StackPanel Spacing="16">
+                        <settings:SettingsRow Title="Dictionary"
+                                              Subtitle="Names and words Coworker should spell right, and shortcuts that type longer text. Saved to your account and used in every dictation.">
+                            <Button Content="Open Dictionary" Click="OnOpenDictionary"
+                                    AutomationProperties.Name="Open Dictionary" />
+                        </settings:SettingsRow>
+                    </StackPanel>
+                </settings:SettingsSection>
+
+                <settings:SettingsSection Tag="paste" Title="Clipboard History">
                     <StackPanel Spacing="16">
                         <settings:SettingsRow Title="Enable Clipboard History"
                                               Subtitle="Store clipboard history locally on this PC only">
@@ -274,7 +266,7 @@
 
                 <!-- SLOT (OpenRouter slice): the "OpenRouter" <settings:SettingsSection> goes here. -->
 
-                <settings:SettingsSection Title="Model &amp; Language">
+                <settings:SettingsSection Tag="language" Title="Model &amp; Language">
                     <StackPanel Spacing="16">
                         <controls:TranscriptionModelPicker Margin="0,4" />
                         <settings:SettingsRow Title="Language">
@@ -282,15 +274,25 @@
                                       SelectedValuePath="Code" SelectionChanged="OnLanguageChanged"
                                       AutomationProperties.Name="Language" />
                         </settings:SettingsRow>
+                        <settings:SettingsRow Title="Translation" Subtitle="Translate transcribed text">
+                            <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.TranslationEnabled, Mode=TwoWay}"
+                                                     AutomationProperties.Name="Translation" />
+                        </settings:SettingsRow>
+                        <settings:SettingsRow Title="Translate to"
+                                              Visibility="{x:Bind ViewModel.TranslationEnabled, Mode=OneWay}">
+                            <ComboBox x:Name="TranslateToCombo" Width="200" DisplayMemberPath="Name"
+                                      SelectedValuePath="Code" SelectionChanged="OnTranslateToChanged"
+                                      AutomationProperties.Name="Translate to" />
+                        </settings:SettingsRow>
                         <!-- SLOT (local transcription slice): the "Local transcription" and
                              "Benchmark engines" rows go here. -->
                     </StackPanel>
                 </settings:SettingsSection>
 
-                <settings:SettingsSection Title="Audio Quality">
+                <settings:SettingsSection Tag="audio" Title="Audio Quality">
                     <StackPanel Spacing="16">
                         <TextBlock Style="{StaticResource SettingsNoteStyle}"
-                                   Text="Choose how recordings are saved on disk and uploaded to your transcription history. Live transcription always streams at 16 kHz to keep latency low — this only affects the saved file." />
+                                   Text="Choose how recordings are saved on disk and uploaded to your transcription history. Live transcription always streams at 16 kHz to keep latency low. This only affects the saved file." />
                         <StackPanel x:Name="AudioQualityPanel" Spacing="8" />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE946;" FontSize="11"
@@ -302,7 +304,7 @@
                 </settings:SettingsSection>
 
                 <!-- Tools: only shown once the screen-context feature registers SettingsPageHooks.CaptureScreenContext. -->
-                <settings:SettingsSection x:Name="ToolsSection" Title="Tools" Visibility="Collapsed">
+                <settings:SettingsSection x:Name="ToolsSection" Tag="about" Title="Tools" Visibility="Collapsed">
                     <StackPanel Spacing="16">
                         <Button Style="{StaticResource SettingsActionButtonStyle}" Click="OnCapture">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -313,7 +315,7 @@
                     </StackPanel>
                 </settings:SettingsSection>
 
-                <settings:SettingsSection Title="App Actions">
+                <settings:SettingsSection Tag="about" Title="App Actions">
                     <StackPanel Spacing="12">
                         <Button x:Name="CheckForUpdatesButton" Style="{StaticResource SettingsActionButtonStyle}"
                                 Click="OnCheckForUpdates">
@@ -343,7 +345,7 @@
                     </StackPanel>
                 </settings:SettingsSection>
 
-                <settings:SettingsSection Title="Diagnostics">
+                <settings:SettingsSection Tag="about" Title="Diagnostics">
                     <StackPanel Spacing="12">
                         <Grid ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
@@ -369,7 +371,7 @@
                     </StackPanel>
                 </settings:SettingsSection>
 
-                <settings:SettingsSection Title="About">
+                <settings:SettingsSection Tag="about" Title="About">
                     <Grid>
                         <TextBlock Text="Version" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock x:Name="VersionText" HorizontalAlignment="Right" />
@@ -377,5 +379,6 @@
                 </settings:SettingsSection>
             </StackPanel>
         </ScrollViewer>
+        </Grid>
     </Grid>
 </Page>

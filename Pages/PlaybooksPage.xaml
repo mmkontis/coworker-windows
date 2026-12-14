@@ -20,7 +20,7 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
 
-                    <Button Grid.Column="1" Click="OnNewPlaybook"
+                    <Button Grid.Column="1" Click="OnNewPlaybook" AutomationProperties.AutomationId="new-playbook"
                             VerticalAlignment="Center"
                             Background="{StaticResource CwAccentBrush}"
                             Foreground="White"
@@ -138,7 +138,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Button Grid.Column="0" Content="Cancel"
-                                Click="OnDialogCancel"
+                                Click="OnDialogCancel" AutomationProperties.AutomationId="cancel-playbook"
                                 HorizontalAlignment="Stretch"
                                 CornerRadius="10" Padding="0,10" />
                         <Button Grid.Column="1" Click="OnDialogSave"

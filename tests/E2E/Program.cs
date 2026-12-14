@@ -221,12 +221,13 @@ internal static class Program
         return process;
     }
 
-    /// Completed setup, with no account. Exercise the real email and code controls before dictating.
+    /// Fresh current-version settings. Older unversioned profiles have already completed onboarding.
     private static void WriteFirstRunSettings(string dataDir)
     {
         Directory.CreateDirectory(dataDir);
         var settings = new JsonObject
         {
+            ["schemaVersion"] = 2,
             ["isConnected"] = false,
             ["deviceId"] = FakeServer.DeviceId,
             ["hasCompletedOnboarding"] = false,
@@ -311,16 +312,26 @@ internal static class Program
         await Open("nav-History","history");
         await Open("nav-Transcribe","record");
         await Open("nav-Playbooks","playbooks");
+        await Open("new-playbook","playbook-editor");
+        await Open("cancel-playbook","playbooks-closed");
         await Open("nav-Dictionary","dictionary");
+        await Open("dictionary-search","dictionary-search");
         await Open("nav-VoiceCommands","shortcuts");
+        await Open("shortcut-editor","shortcut-editor");
+        await Open("shortcut-editor","shortcut-closed");
         await Open("nav-Settings","settings");
-        var scroll = (await Find("settings-scroll")).Patterns.Scroll.Pattern;
-        foreach (var percent in new[] { 20, 40, 60, 80, 100 })
+        foreach (var section in new[] { "language", "paste", "permissions", "general", "audio", "about" })
         {
-            scroll.SetScrollPercent(-1, percent);
-            await Task.Delay(600);
-            SaveScreen(window, output, $"settings-{percent}");
+            await Open("settings-" + section, "settings-" + section);
+            var view = (await Find("settings-scroll")).Patterns.Scroll;
+            if (view.IsSupported && view.Pattern.VerticallyScrollable.Value)
+            {
+                view.Pattern.SetScrollPercent(-1, 100);
+                await Task.Delay(600);
+                SaveScreen(window, output, $"settings-{section}-end");
+            }
         }
+        await Open("settings-back","settings-closed");
         await Open("nav-Chat","chat");
         await Open("account-menu","profile");
         await Open("Workflows","workflows",true);

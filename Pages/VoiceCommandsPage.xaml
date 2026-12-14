@@ -33,7 +33,7 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
 
-                <Button x:Name="HeaderButton" Grid.Column="1" Style="{StaticResource CommandPlainButtonStyle}"
+                <Button x:Name="HeaderButton" AutomationProperties.AutomationId="shortcut-editor" Grid.Column="1" Style="{StaticResource CommandPlainButtonStyle}"
                         VerticalAlignment="Center" Click="OnToggleFormClick">
                     <Grid>
                         <Border x:Name="NewButtonFill" CornerRadius="10" Background="{StaticResource CommandAccentFill}" />
