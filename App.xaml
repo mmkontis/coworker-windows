@@ -12,6 +12,7 @@
                     <SolidColorBrush x:Key="DeskAccent" Color="#175FCC"/>
                     <SolidColorBrush x:Key="DeskTip" Color="#E8A400"/>
                     <SolidColorBrush x:Key="DeskChart" Color="#2473F2"/>
+                    <SolidColorBrush x:Key="DeskRangeSelected" Color="#24000000"/>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Default">
                     <SolidColorBrush x:Key="DeskSurface" Color="#1E1E1E"/>
@@ -19,6 +20,7 @@
                     <SolidColorBrush x:Key="DeskAccent" Color="#79AEFF"/>
                     <SolidColorBrush x:Key="DeskTip" Color="#FFC21A"/>
                     <SolidColorBrush x:Key="DeskChart" Color="#5B9BFF"/>
+                    <SolidColorBrush x:Key="DeskRangeSelected" Color="#33FFFFFF"/>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="DeskSurface" Color="{ThemeResource SystemColorWindowColor}"/>
@@ -26,6 +28,7 @@
                     <SolidColorBrush x:Key="DeskAccent" Color="{ThemeResource SystemColorHotlightColor}"/>
                     <SolidColorBrush x:Key="DeskTip" Color="{ThemeResource SystemColorWindowTextColor}"/>
                     <SolidColorBrush x:Key="DeskChart" Color="{ThemeResource SystemColorHotlightColor}"/>
+                    <SolidColorBrush x:Key="DeskRangeSelected" Color="{ThemeResource SystemColorWindowColor}"/>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
