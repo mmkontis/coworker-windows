@@ -158,7 +158,7 @@
                                                      AutomationProperties.Name="Play a sound when dictation starts and stops" />
                         </settings:SettingsRow>
                         <settings:SettingsRow Title="Auto-start on Login">
-                            <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.AutoStartEnabled, Mode=TwoWay}"
+                            <ToggleSwitch x:Name="StartupSwitch" Style="{StaticResource SettingsToggleStyle}" Toggled="OnStartupToggled"
                                                      AutomationProperties.Name="Auto-start on Login" />
                         </settings:SettingsRow>
                     </StackPanel>

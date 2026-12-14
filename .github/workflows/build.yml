@@ -85,6 +85,17 @@ jobs:
           if ($fileVersion -ne $expected) { throw "Coworker.exe reports $fileVersion, expected $expected." }
           "Coworker.exe $fileVersion" >> $env:GITHUB_STEP_SUMMARY
 
+      - name: Validate x64 MSIX with a test identity
+        run: |
+          .\installer\msix\Build-Package.ps1 -TestIdentity -PublishDir "$env:RUNNER_TEMP\coworker-x64" -OutputDir "$env:RUNNER_TEMP\msix"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coworker-msix-packaging-test
+          path: ${{ runner.temp }}/msix
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Installer (Inno Setup)
         run: |
           $iscc = @(

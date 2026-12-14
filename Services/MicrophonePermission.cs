@@ -1,5 +1,4 @@
 using Coworker.Views;
-using Microsoft.Win32;
 
 namespace Coworker.Services;
 
@@ -18,13 +17,12 @@ public enum MicrophoneAccess
 /// </summary>
 public static class MicrophonePermission
 {
-    private const string ConsentStore = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
 
     private static MicrophonePermissionWindow? _window;
 
     public static MicrophoneAccess Check()
     {
-        if (IsDenied(ConsentStore) || IsDenied(ConsentStore + @"\NonPackaged")) return MicrophoneAccess.Blocked;
+        if (!MicrophoneConsent.IsAllowed()) return MicrophoneAccess.Blocked;
         return AudioService.IsMicrophoneAvailable ? MicrophoneAccess.Allowed : MicrophoneAccess.NoDevice;
     }
 
@@ -56,11 +54,5 @@ public static class MicrophonePermission
         }
 
         ToastService.Show(ToastKind.Error, "Microphone Not Found", message, 8);
-    }
-
-    private static bool IsDenied(string keyPath)
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(keyPath);
-        return string.Equals(key?.GetValue("Value") as string, "Deny", StringComparison.OrdinalIgnoreCase);
     }
 }
