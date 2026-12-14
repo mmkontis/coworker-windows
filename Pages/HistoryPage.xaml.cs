@@ -72,6 +72,7 @@ public sealed partial class HistoryPage : Page
             bool selected = _selectedApp == app;
             var chip = new Button { Content = app ?? "All", Padding = new Thickness(11,4,11,4), FontSize = 13,
                 BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14) };
+            chip.Background = (Brush)Application.Current.Resources["SidebarSelectedFill"];
             if (selected)
             {
                 chip.Background = new SolidColorBrush(Color.FromArgb(34,36,115,242));

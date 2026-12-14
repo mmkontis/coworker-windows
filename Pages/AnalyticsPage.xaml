@@ -33,7 +33,7 @@
             <FontIcon Glyph="&#xE76B;" FontSize="16"/>
           </Button>
           <TextBlock Grid.Column="1" Text="Analytics" AutomationProperties.AutomationId="analytics-title" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"/>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Background="{ThemeResource ControlFillColorSecondaryBrush}" CornerRadius="7" Padding="2" VerticalAlignment="Center">
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Background="{ThemeResource SidebarSelectedFill}" CornerRadius="7" Padding="2" VerticalAlignment="Center">
             <Button x:Name="Range7D" Content="7D" Style="{StaticResource Period}" Tag="7" Click="OnRangeClick" AutomationProperties.AutomationId="range-7" AutomationProperties.Name="Last 7 days"/>
             <Button x:Name="Range30D" Content="30D" Style="{StaticResource Period}" Tag="30" Click="OnRangeClick" AutomationProperties.AutomationId="range-30" AutomationProperties.Name="Last 30 days"/>
             <Button x:Name="Range90D" Content="90D" Style="{StaticResource Period}" Tag="90" Click="OnRangeClick" AutomationProperties.AutomationId="range-90" AutomationProperties.Name="Last 90 days"/>

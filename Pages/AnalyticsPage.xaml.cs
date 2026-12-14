@@ -55,7 +55,7 @@ public sealed partial class AnalyticsPage : Page
         foreach (var b in new[] { Range7D, Range30D, Range90D })
         {
             bool selected = b.Tag?.ToString() == _days.ToString();
-            b.Background = selected ? (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"] : Clear;
+            b.Background = selected ? (Brush)Application.Current.Resources["DeskRangeSelected"] : Clear;
             b.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             AutomationProperties.SetItemStatus(b, selected ? "Selected" : "");
         }
@@ -122,12 +122,14 @@ public sealed partial class AnalyticsPage : Page
         var buttons = new List<Button>();
         void Read(ApiService.DailyProductivityPoint? hover = null)
         {
-            var day = hover ?? days.FirstOrDefault(d => d.Date == _marked) ?? best;
+            // Navigation can reveal a different bar under a stationary mouse. Keep the
+            // chosen day pinned until it is clicked again or a different day is chosen.
+            var day = days.FirstOrDefault(d => d.Date == _marked) ?? hover ?? best;
             var value = day.Words == 0 ? "Nothing dictated" : $"{day.Words:N0} words · {FormatTime(Seconds(day))} saved";
             Readout.Text = $"{day.Date:ddd, MMM d}    {value}";
             for (int j = 0; j < bars.Count; ++j)
             {
-                bars[j].Opacity = days[j] == day ? 1 : days[j].Date == _marked ? .75 : .24;
+                bars[j].Opacity = days[j] == day ? 1 : .24;
                 AutomationProperties.SetItemStatus(buttons[j], days[j].Date == _marked ? "Selected" : "");
             }
         }
@@ -149,6 +151,7 @@ public sealed partial class AnalyticsPage : Page
                 HorizontalContentAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(button, $"{day.Date:D}, {day.Words:N0} words, {FormatTime(Seconds(day))} saved");
             AutomationProperties.SetAutomationId(button, $"chart-day-{i}");
+            ToolTipService.SetToolTip(button, AutomationProperties.GetName(button));
             button.PointerEntered += (_, _) => Read(day);
             button.PointerExited += (_, _) => Read();
             button.GotFocus += (_, _) => Read(day);
@@ -168,7 +171,7 @@ public sealed partial class AnalyticsPage : Page
             Ticks.ColumnDefinitions.Add(new ColumnDefinition());
             int index = (int)Math.Round(i * (days.Count - 1d) / Math.Max(1, tickCount-1));
             var text = new TextBlock { Text = days[index].Date.ToString("MMM d"), FontSize = 12, Opacity = .72,
-                HorizontalAlignment = i==0 ? HorizontalAlignment.Left : i==tickCount-1 ? HorizontalAlignment.Right : HorizontalAlignment.Center };
+                HorizontalAlignment = _days == 7 ? HorizontalAlignment.Center : i==0 ? HorizontalAlignment.Left : i==tickCount-1 ? HorizontalAlignment.Right : HorizontalAlignment.Center };
             Grid.SetColumn(text, i);
             Ticks.Children.Add(text);
         }
