@@ -11,6 +11,14 @@ namespace Coworker.Services;
 /// pressed Record. Never start capturing another device without a fresh choice.
 internal sealed class MeetingCapture(bool includeSystem, Action<string> interrupted) : IDisposable
 {
+    // Use the endpoint's native mix directly. All supported Windows versions
+    // support event-driven WASAPI loopback. Resampling happens after capture.
+    private sealed class PlaybackCapture(MMDevice endpoint) : WasapiCapture(endpoint, true, 50)
+    {
+        protected override AudioClientStreamFlags GetAudioClientStreamFlags() =>
+            AudioClientStreamFlags.Loopback;
+    }
+
     private readonly object _gate = new();
     private readonly Stopwatch _clock = new();
     private readonly MMDeviceEnumerator _devices = new();
@@ -43,11 +51,13 @@ internal sealed class MeetingCapture(bool includeSystem, Action<string> interrup
         WasapiCapture input;
         try
         {
-            input = flow == DataFlow.Render ? new WasapiLoopbackCapture(device) : new WasapiCapture(device);
+            input = flow == DataFlow.Render ? new PlaybackCapture(device) : new WasapiCapture(device);
         }
         catch { device.Dispose(); throw; }
         _inputs.Add((device, input, flow));
         var converter = new Pcm16kMonoConverter(input.WaveFormat);
+        DebugLog.Write($"Meeting {flow} format: {input.WaveFormat}");
+        bool first = true;
         short[] batch = new short[4096];
         int used = 0;
         void Collect(ReadOnlySpan<short> samples)
@@ -60,6 +70,11 @@ internal sealed class MeetingCapture(bool includeSystem, Action<string> interrup
         {
             try
             {
+                if (first && e.BytesRecorded > 0)
+                {
+                    first = false;
+                    DebugLog.Write($"Meeting {flow} received first audio buffer.");
+                }
                 used = 0;
                 converter.Push(e.Buffer, e.BytesRecorded, Collect);
                 if (used == 0) return;
