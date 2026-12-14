@@ -4,6 +4,7 @@ using Coworker.Helpers;
 using Coworker.Models;
 using Coworker.Services;
 using Coworker.Settings;
+using Coworker.Paste;
 using MicrophonePermission = Coworker.Settings.MicrophonePermission;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -34,6 +35,15 @@ public sealed partial class SettingsPage : Page
         SettingsResources.EnsureLoaded();
         InitializeComponent();
 
+        string[] proofreadModes = { "off", "auto", "clean", "enhanced" };
+        ProofreadChoice.ItemsSource = new[] { "Off", "Auto", "Clean", "Enhanced" };
+        ProofreadChoice.SelectedIndex = Math.Max(0, Array.IndexOf(proofreadModes, AppSettings.Instance.ProofreadMode));
+        ProofreadChoice.SelectionChanged += (_, _) =>
+        {
+            if (ProofreadChoice.SelectedIndex < 0) return;
+            AppSettings.Instance.ProofreadMode = proofreadModes[ProofreadChoice.SelectedIndex];
+            AppSettings.Instance.Save();
+        };
         TranslateToCombo.ItemsSource = LanguageLists.Translation;
         MaxItemsCombo.ItemsSource = MaxItemOptions;
         BuildAudioQualityOptions();
@@ -238,8 +248,15 @@ public sealed partial class SettingsPage : Page
             foreach (var option in options)
             {
                 var row = new AutoEnterAppRow(option);
-                row.EnabledChanged += (name, enabled) => ViewModel.SetAutoSubmitApp(name, enabled);
+                var limit = LimitRow("app:" + AutoEnterRules.AppKey(option.AppName), option.AppName);
+                limit.Visibility = option.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+                row.EnabledChanged += (name, enabled) =>
+                {
+                    limit.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+                    ViewModel.SetAutoSubmitApp(name, enabled);
+                };
                 AutoEnterAppsPanel.Children.Add(row);
+                AutoEnterAppsPanel.Children.Add(limit);
             }
         }
 
@@ -250,8 +267,43 @@ public sealed partial class SettingsPage : Page
         {
             _sitesSignature = sitesSignature;
             AutoEnterSitesPanel.Children.Clear();
-            foreach (var site in sites) AutoEnterSitesPanel.Children.Add(CreateSiteRow(site));
+            foreach (var site in sites)
+            {
+                AutoEnterSitesPanel.Children.Add(CreateSiteRow(site));
+                AutoEnterSitesPanel.Children.Add(LimitRow("site:" + AutoEnterRules.NormalizedHost(site), site));
+            }
         }
+    }
+
+    private static StackPanel LimitRow(string key, string name)
+    {
+        var settings = AppSettings.Instance;
+        var limit = settings.SendLimits.GetValueOrDefault(key) ?? new SendLimit();
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(32,0,0,6) };
+        var mode = new ComboBox { ItemsSource = new[] { "Send on release", "Up to", "At least" }, MinWidth = 142,
+            SelectedIndex = limit.Mode switch { "max" => 1, "min" => 2, _ => 0 } };
+        var count = new NumberBox { Minimum = 1, Maximum = 9999, Value = Math.Clamp(limit.Words, 1, 9999),
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 94 };
+        var words = new TextBlock { Text = "words", VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(mode, $"Send rule for {name}");
+        AutomationProperties.SetName(count, $"Word limit for {name}");
+        void Display() => words.Visibility = count.Visibility = mode.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
+        void Save()
+        {
+            Display();
+            if (!double.IsFinite(count.Value) || mode.SelectedIndex < 0) return;
+            var value = new SendLimit(mode.SelectedIndex switch { 1 => "max", 2 => "min", _ => "all" },
+                Math.Clamp((int)Math.Round(count.Value), 1, 9999));
+            settings.SendLimits = new Dictionary<string, SendLimit>(settings.SendLimits) { [key] = value };
+            settings.Save();
+        }
+        mode.SelectionChanged += (_, _) => Save();
+        count.ValueChanged += (_, _) => Save();
+        Display();
+        panel.Children.Add(mode);
+        panel.Children.Add(count);
+        panel.Children.Add(words);
+        return panel;
     }
 
     private UIElement CreateSiteRow(string site)

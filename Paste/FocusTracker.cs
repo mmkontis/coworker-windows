@@ -10,7 +10,7 @@ namespace Coworker.Paste;
 
 /// The text field dictation will be pasted into: its accessibility element, the top-level window it lives
 /// in and the app that owns it (Mac: DictationPasteController.Target).
-internal sealed class FocusTarget : IPasteDestination
+internal sealed class FocusTarget
 {
     public FocusTarget(AutomationElement element, IntPtr window, AppIdentity app)
     {

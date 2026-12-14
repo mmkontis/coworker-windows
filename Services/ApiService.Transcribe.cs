@@ -78,6 +78,8 @@ public partial class ApiService
         if (context.CustomPrompt.Length > 0) AddField("custom_prompt", context.CustomPrompt);
         // The Translate shortcut: the server's translation model writes the take in the chosen language.
         if (context.Translation is { } translation) AddField("translate", translation.Json);
+        AddField("autofix", "false");
+        if (context.Proofread != null) AddField("proofread", context.Proofread);
         if (context.TextRules) AddField("text_rules", "true");
         if (context.DictionaryJson is { } dictionary) AddField("dictionary", dictionary);
         // The focused field as JSON (label, placeholder, id, input type, role; never its value). The HTTP

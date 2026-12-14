@@ -73,6 +73,10 @@ public sealed class DictationService
             _ = controller.StopAsync();
         }
 
+        hotkeys.KeepDraftPressed += () =>
+        {
+            if (holding == DictationMode.Dictation && AppSettings.Instance.AutoSubmitEnabled) controller.KeepDraft();
+        };
         hotkeys.DictationKeyDown += () => Begin(DictationMode.Dictation);
         hotkeys.DictationKeyUp += () => End(DictationMode.Dictation);
         // Chat completion (Mac: the chat hotkey target, ignored while Chat Mode is off).
@@ -131,7 +135,7 @@ public sealed class DictationService
                 DictationState.Transcribing => BarMode.Transcribing,
                 _ => BarMode.Idle,
             }, chat: controller.Mode == DictationMode.Chat,
-               translateTo: state is DictationState.Starting or DictationState.Recording ? controller.Translation?.To : null);
+               translateTo: state is DictationState.Starting or DictationState.Recording ? controller.Translation?.To : null, draft: controller.Draft);
         };
 
         _ = RuntimeConfigService.Shared.FetchAndApplyOnLaunchAsync();

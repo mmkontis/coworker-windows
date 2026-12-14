@@ -130,7 +130,7 @@
                 <settings:SettingsSection Title="General">
                     <StackPanel Spacing="16">
                         <settings:SettingsRow Title="Paste dictation into last focused input"
-                                              Subtitle="Remember your last text field across windows and displays. When off, paste into the active app.">
+                                              Subtitle="When starting from Coworker, return to your last field. Switching fields during recording leaves the text on your clipboard.">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.PasteToLastInput, Mode=TwoWay}"
                                                      AutomationProperties.Name="Paste dictation into last focused input" />
                         </settings:SettingsRow>
@@ -138,6 +138,9 @@
                                               Subtitle="When the cursor sits right after . ! or ?, start the dictation with a space.">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.SpaceAfterSentenceEnd, Mode=TwoWay}"
                                                      AutomationProperties.Name="Space after a sentence end" />
+                        </settings:SettingsRow>
+                        <settings:SettingsRow Title="Proofread" Subtitle="Auto skips short takes. Clean corrects spelling and grammar. Enhanced checks every take.">
+                            <ComboBox x:Name="ProofreadChoice" AutomationProperties.Name="Proofread" MinWidth="126" />
                         </settings:SettingsRow>
                         <settings:SettingsRow Title="Translation" Subtitle="Translate transcribed text">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.TranslationEnabled, Mode=TwoWay}"
@@ -210,7 +213,7 @@
                                                      AutomationProperties.Name="Auto-paste" />
                         </settings:SettingsRow>
                         <settings:SettingsRow Title="Auto-Enter after dictation"
-                                              Subtitle="Automatically press Enter after Coworker pastes transcribed text in selected apps">
+                                              Subtitle="Send only in a verified empty field. Tap Alt while dictating with Ctrl+Shift to keep a draft.">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.AutoSubmitEnabled, Mode=TwoWay}"
                                                      AutomationProperties.Name="Auto-Enter after dictation" />
                         </settings:SettingsRow>
@@ -220,7 +223,7 @@
                             <StackPanel Spacing="3">
                                 <TextBlock Style="{StaticResource SettingsRowTitleStyle}" Text="Auto-Enter apps" />
                                 <TextBlock Style="{StaticResource SettingsRowSubtitleStyle}"
-                                           Text="Select which apps should receive Enter after dictation paste — useful for chat and messaging apps." />
+                                           Text="Choose where to send on release and optionally set a word limit." />
                             </StackPanel>
                             <Border x:Name="AutoEnterEmpty" CornerRadius="10" Padding="12"
                                     Background="{ThemeResource SettingsInsetFill}">

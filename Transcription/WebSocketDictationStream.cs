@@ -217,10 +217,12 @@ internal sealed class WebSocketDictationStream : ITranscriptionStream
             ["active_app"] = _context.ActiveApp,
             ["enable_functions"] = false,
             ["text_rules"] = _context.TextRules,
+            ["autofix"] = false,
         };
         // No "prompt": the server builds it from these (Mac: buildEffectivePrompt).
         if (_context.TranslateTo is { } translateTo) message["translate_to"] = translateTo;
         if (_context.CustomPrompt.Length > 0) message["custom_prompt"] = _context.CustomPrompt;
+        if (_context.Proofread != null) message["proofread"] = _context.Proofread;
         if (_context.Dictionary.Count > 0) message["dictionary"] = _context.Dictionary;
         if (_context.Translation is { } translation) message["translate"] = translation.Payload;
 
