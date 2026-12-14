@@ -29,8 +29,10 @@
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
     </Page.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="984" Padding="32,10,32,28" Spacing="20" HorizontalAlignment="Stretch">
+    <ScrollViewer x:Name="HomeViewport" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                  HorizontalContentAlignment="Stretch">
+        <StackPanel x:Name="HomeColumn" Padding="0,10,0,28" Spacing="20" HorizontalAlignment="Left">
             <Grid ColumnSpacing="10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <TextBlock x:Name="Greeting" FontSize="30" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -40,7 +42,7 @@
                         <TextBlock x:Name="HintKeys" FontSize="12" FontWeight="SemiBold" />
                     </Border>
                     <TextBlock Text="to dictate anywhere" Style="{StaticResource Detail}" VerticalAlignment="Center" />
-                    <Button CornerRadius="10" VerticalAlignment="Center" Click="OnRefresh" AutomationProperties.Name="Refresh" ToolTipService.ToolTip="Refresh">
+                    <Button CornerRadius="10" VerticalAlignment="Center" Click="OnRefresh" AutomationProperties.AutomationId="home-refresh" AutomationProperties.Name="Refresh" ToolTipService.ToolTip="Refresh">
                         <FontIcon Glyph="&#xE72C;" FontSize="13"/>
                     </Button>
                 </StackPanel>
@@ -87,7 +89,7 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <TextBlock Text="Your keys" Style="{StaticResource Section}" />
-                    <Button Grid.Column="1" Content="All shortcuts  ›" Tag="VoiceCommands" Click="OnNavigate" Style="{StaticResource HomeLink}" />
+                    <Button Grid.Column="1" AutomationProperties.AutomationId="home-shortcuts" Content="All shortcuts  ›" Tag="VoiceCommands" Click="OnNavigate" Style="{StaticResource HomeLink}" />
                 </Grid>
                 <Border Style="{StaticResource HomePanel}" Padding="16,12">
                     <Grid ColumnSpacing="15">
@@ -119,7 +121,7 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <TextBlock Text="Recent" Style="{StaticResource Section}"/>
-                    <Button Grid.Column="1" Content="All transcriptions  ›" Tag="History" Click="OnNavigate" Style="{StaticResource HomeLink}" />
+                    <Button Grid.Column="1" AutomationProperties.AutomationId="home-history" Content="All transcriptions  ›" Tag="History" Click="OnNavigate" Style="{StaticResource HomeLink}" />
                 </Grid>
                 <Border Style="{StaticResource HomePanel}" Padding="16,4">
                     <StackPanel x:Name="RecentRows"/>
