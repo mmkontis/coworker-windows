@@ -64,6 +64,22 @@ public sealed class ShortcutRecorder : Button
     /// registered with RegisterHotKey (the clipboard's) needs a key.
     public bool AllowModifierOnly { get; set; }
 
+    /// Compact Home rendering. Settings keeps the regular editable chip.
+    public bool ShowKeycaps { get; set; }
+
+    internal static void FillKeycaps(StackPanel panel, string shortcut)
+    {
+        panel.Children.Clear();
+        foreach (var key in shortcut.Split('+', StringSplitOptions.RemoveEmptyEntries))
+            panel.Children.Add(new Border
+            {
+                Padding = new Thickness(6, 2, 6, 2), CornerRadius = new CornerRadius(5),
+                Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"],
+                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                BorderThickness = new Thickness(1,1,1,2), Child = new TextBlock { Text = key, FontSize = 12 },
+            });
+    }
+
     public string Shortcut
     {
         get => _shortcut;
@@ -90,11 +106,22 @@ public sealed class ShortcutRecorder : Button
             : _shortcut.Length > 0 ? _shortcut : "Click to set";
         AutomationProperties.SetHelpText(this, _recording ? "Recording" : _shortcut);
 
+        var caps = ShowKeycaps && !_recording && _shortcut.Length > 0;
+        if (caps)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            FillKeycaps(row, _shortcut);
+            row.Children.Insert(0, new TextBlock { Text = "hold", FontSize = 12, Opacity = .7, VerticalAlignment = VerticalAlignment.Center });
+            Content = row;
+        }
+        else Content = _label;
+
         var accent = (Brush)Application.Current.Resources["CwAccentBrush"];
         var fill = _recording ? (Brush)Application.Current.Resources["SettingsAccentFill"] : (Brush)Application.Current.Resources["SettingsRecorderFill"];
         var stroke = _recording ? accent : (Brush)Application.Current.Resources["SettingsRecorderStroke"];
 
         _label.Foreground = _recording ? accent : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        if (caps) fill = stroke = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Background = fill;
         BorderBrush = stroke;
         foreach (var state in new[] { "", "PointerOver", "Pressed" })

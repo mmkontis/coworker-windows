@@ -38,7 +38,7 @@ public sealed partial class DashboardPage : Page
     private void FitColumn(double viewport)
     {
         if (viewport <= 0) return;
-        var width = Math.Clamp(viewport - (viewport >= 840 ? 64 : 32), 0, 920);
+        var width = Math.Clamp(viewport - (viewport >= 840 ? 64 : 32), 0, 1080);
         var inset = Math.Floor((viewport - width) / 2);
         HomeColumn.Width = width;
         HomeColumn.Margin = new Thickness(inset, 0, 0, 0);
@@ -46,7 +46,7 @@ public sealed partial class DashboardPage : Page
 
     private void ShowKeys()
     {
-        HintKeys.Text = _settings.DictationShortcut.Replace("+", " + ");
+        Coworker.Settings.ShortcutRecorder.FillKeycaps(HintKeys, _settings.DictationShortcut);
         DictateKey.Shortcut = _settings.DictationShortcut;
         ChatKey.Shortcut = _settings.ChatShortcut;
         ChatKey.IsEnabled = _settings.ChatModeEnabled;
@@ -81,6 +81,19 @@ public sealed partial class DashboardPage : Page
         TipAction.Tag = tip.Tab.ToString();
     }
 
+    private void OnAllTips(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        for (int i = 0; i < Tips.Length; i++)
+        {
+            int index = i;
+            var option = new MenuFlyoutItem { Text = Tips[i].Title };
+            option.Click += (_, _) => { _tip = index; ShowTip(); };
+            menu.Items.Add(option);
+        }
+        menu.ShowAt((Button)sender);
+    }
+
     private void OnNextTip(object sender, RoutedEventArgs e) { ++_tip; ShowTip(); }
     private void OnRefresh(object sender, RoutedEventArgs e) => Refresh();
     private void OnNavigate(object sender, RoutedEventArgs e)
@@ -95,6 +108,7 @@ public sealed partial class DashboardPage : Page
         var name = _settings.UserFullName?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
         Greeting.Text = string.IsNullOrEmpty(name) ? "Welcome back" : $"Hi, {name}";
         var history = LoadRecentAsync(id);
+        var count = ApiService.Shared.FetchTodayDictations();
         try
         {
             var points = await ApiService.Shared.FetchDailyProductivity(7);
@@ -102,7 +116,11 @@ public sealed partial class DashboardPage : Page
             var week = Enumerable.Range(0, 7).Select(i => DateTime.Today.AddDays(i - 6))
                 .Select(day => points.FirstOrDefault(p => p.Date.Date == day) ?? new ApiService.DailyProductivityPoint(day, 0, 0)).ToArray();
             TodayValue.Text = FormatTime(week[^1].TimeSaved);
-            TodaySummary.Text = $"{week[^1].Words:N0} words dictated";
+            var takes = await count;
+            if (id != _request) return;
+            int words = week[^1].Words;
+            TodaySummary.Text = $"{words:N0} {(words == 1 ? "word" : "words")}" +
+                (takes is int n ? $" · {n:N0} {(n == 1 ? "dictation" : "dictations")}" : "");
             WeekSummary.Text = $"This week   {FormatTime(week.Sum(day => day.TimeSaved))} saved";
             WeekBars.Children.Clear();
             WeekBars.ColumnDefinitions.Clear();
@@ -113,8 +131,8 @@ public sealed partial class DashboardPage : Page
                 WeekBars.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 var body = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom };
                 body.Children.Add(new Border { Background = (Brush)Application.Current.Resources["CwAccentBrush"],
-                    Height = Math.Max(3, 56.0 * day.Words / max), Opacity = i == 6 ? 1 : .26, CornerRadius = new CornerRadius(4) });
-                body.Children.Add(new TextBlock { Text = day.Date.ToString("ddd", CultureInfo.CurrentCulture), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 });
+                    MaxWidth = 30, HorizontalAlignment = HorizontalAlignment.Stretch, Height = Math.Max(4, 56.0 * day.Words / max), Opacity = i == 6 ? 1 : .26, CornerRadius = new CornerRadius(4) });
+                body.Children.Add(new TextBlock { Text = day.Date.ToString("ddd", CultureInfo.CurrentCulture), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 11, Opacity = i == 6 ? 1 : .68 });
                 var button = new Button { Content = body, Tag = "Analytics", BorderThickness = new Thickness(0),
                     Padding = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -138,19 +156,19 @@ public sealed partial class DashboardPage : Page
     {
         try
         {
-            var recent = await ApiService.Shared.GetTranscriptionHistory(3);
+            var recent = await ApiService.Shared.GetTranscriptionHistory(4);
             if (id != _request) return;
             RecentRows.Children.Clear();
-            foreach (var item in recent.Take(3))
+            foreach (var item in recent.Take(4))
             {
-                var row = new Grid { ColumnSpacing = 12, MinHeight = 45, BorderThickness = new Thickness(0, RecentRows.Children.Count == 0 ? 0 : 1, 0, 0),
+                var row = new Grid { ColumnSpacing = 12, MinHeight = 44, BorderThickness = new Thickness(0, RecentRows.Children.Count == 0 ? 0 : 1, 0, 0),
                     BorderBrush = new SolidColorBrush(Color.FromArgb(25, 128, 128, 128)) };
                 foreach (var size in new[] { GridLength.Auto, new GridLength(1,GridUnitType.Star), GridLength.Auto, GridLength.Auto })
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = size });
                 row.Children.Add(new FontIcon { Glyph = "\uE720", FontSize = 14, Opacity = .65 });
                 var text = new TextBlock { Text = item.Text.ReplaceLineEndings(" "), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, VerticalAlignment = VerticalAlignment.Center };
                 var time = new TextBlock { Text = item.Timestamp.ToLocalTime().ToString("t"), FontSize = 12, Opacity = .65, VerticalAlignment = VerticalAlignment.Center };
-                var copy = new Button { Content = new FontIcon { Glyph = "\uE8C8", FontSize = 14 }, CornerRadius = new CornerRadius(8), Padding = new Thickness(7) };
+                var copy = new Button { Content = new FontIcon { Glyph = "\uE8C8", FontSize = 14 }, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(8), Padding = new Thickness(4) };
                 AutomationProperties.SetName(copy, "Copy transcription");
                 AutomationProperties.SetAutomationId(copy, "home-copy-" + RecentRows.Children.Count);
                 ToolTipService.SetToolTip(copy, "Copy");

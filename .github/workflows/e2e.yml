@@ -36,6 +36,10 @@ defaults:
 
 jobs:
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        appearance: [light, dark]
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -64,6 +68,13 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms
           Write-Host ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.ToString())
 
+      - name: Choose the Windows app appearance on this temporary runner
+        run: |
+          $path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+          if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+          $light = [int]('${{ matrix.appearance }}' -eq 'light')
+          New-ItemProperty -Path $path -Name AppsUseLightTheme -Value $light -PropertyType DWord -Force | Out-Null
+
       - name: Screen recorder (ffmpeg)
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
@@ -90,7 +101,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: coworker-windows-e2e-${{ github.run_number }}
+          name: coworker-windows-e2e-${{ github.run_number }}-${{ matrix.appearance }}
           path: ${{ env.E2E_OUT }}
           retention-days: 14
           if-no-files-found: warn

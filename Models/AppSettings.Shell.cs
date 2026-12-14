@@ -6,8 +6,8 @@ public partial class AppSettings
     /// "clean" (Mac default) or "aurora". Read through ThemeService.
     public string Theme { get; set; } = "clean";
 
-    /// Sidebar layout: "dropdown" (Mac default), "sections" or "classic".
-    public string WorkspaceDesign { get; set; } = "dropdown";
+    /// Sidebar layout: "classic", "sections" or "dropdown".
+    public string WorkspaceDesign { get; set; } = "classic";
 
     public bool HasCompletedOnboarding { get; set; }
 

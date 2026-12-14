@@ -28,7 +28,7 @@ public static class SidebarModel
     {
         get => Enum.TryParse<WorkspaceDesign>(AppSettings.Instance.WorkspaceDesign, ignoreCase: true, out var design)
             ? design
-            : WorkspaceDesign.Dropdown;
+            : WorkspaceDesign.Classic;
         set
         {
             AppSettings.Instance.WorkspaceDesign = value.ToString().ToLowerInvariant();
@@ -83,20 +83,22 @@ public static class SidebarModel
         return items;
     }
 
-    /// The flat list of the classic design (Mac primaryTabs + Workflows, without Reader).
+    /// The flat Home sidebar. Keep the Windows recording page reachable in place of Meetings.
     public static IReadOnlyList<SidebarItem> ClassicItems() => new SidebarItem[]
     {
         new(AppTab.Home, "Home"),
-        new(AppTab.Dictionary, "Dictionary"),
-        new(AppTab.Playbooks, "Playbooks"),
         new(AppTab.History, "History"),
-        new(AppTab.Workflows, "Workflows"),
+        new(AppTab.Transcribe, "Record"),
+        new(AppTab.Playbooks, "Playbooks"),
+        new(AppTab.Dictionary, "Dictionary"),
+        new(AppTab.VoiceCommands, "Shortcuts"),
+        new(AppTab.Settings, "Settings"),
     };
 
-    /// The classic design keeps Commands (and the internal tabs) in the profile menu under "More".
+    /// The classic design keeps Workflows (and the internal tabs) in the profile menu under "More".
     public static IReadOnlyList<SidebarItem> ClassicMoreItems(string? email)
     {
-        var items = new List<SidebarItem> { new(AppTab.VoiceCommands, "Commands") };
+        var items = new List<SidebarItem> { new(AppTab.Workflows, "Workflows"), new(AppTab.Analytics, "Analytics") };
         if (ShowsInternalTabs(email))
         {
             items.Add(new(AppTab.Contacts, "Contacts"));

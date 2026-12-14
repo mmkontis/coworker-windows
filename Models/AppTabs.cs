@@ -25,7 +25,7 @@ public enum AppTab
 }
 
 /// <param name="Title">Page title.</param>
-/// <param name="NavTitle">Label in the sidebar (Mac: "Recordings" for History, "Record" for Transcribe, "Shortcuts" for voice commands).</param>
+/// <param name="NavTitle">Label in the sidebar (Mac: "History" for History, "Record" for Transcribe, "Shortcuts" for voice commands).</param>
 /// <param name="Glyph">Segoe MDL2 glyph.</param>
 /// <param name="ShowInSidebar">Listed in the sidebar today.</param>
 /// <param name="SidebarHighlight">The row that lights up while this tab is open (Analytics lives under Home).</param>
@@ -38,7 +38,7 @@ public static class AppTabs
     {
         new(AppTab.Home, "Home", "Home", "", typeof(DashboardPage), ShowInSidebar: true),
         new(AppTab.Transcribe, "Record", "Record", "", typeof(TranscribePage), ShowInSidebar: true),
-        new(AppTab.History, "History", "Recordings", "", typeof(HistoryPage), ShowInSidebar: true),
+        new(AppTab.History, "History", "History", "", typeof(HistoryPage), ShowInSidebar: true),
         new(AppTab.Playbooks, "Playbooks", "Playbooks", "", typeof(PlaybooksPage), ShowInSidebar: true),
         new(AppTab.Dictionary, "Dictionary", "Dictionary", "", typeof(DictionaryPage), ShowInSidebar: true),
         new(AppTab.VoiceCommands, "Shortcuts", "Shortcuts", "", typeof(VoiceCommandsPage), ShowInSidebar: true),

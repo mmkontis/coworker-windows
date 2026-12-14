@@ -131,13 +131,13 @@ internal sealed class FakeServer : IDisposable
                     break;
                 case ("GET", CoworkerApiV1.AnalyticsDaily):
                     var days = new[] { 490, 1050, 710, 1280, 360, 860, 1104 };
-                    await Json(context, 200, new { points = days.Select((w,i) => new { date = DateTime.Today.AddDays(i-6).ToString("yyyy-MM-dd"), words = w, time_saved = w * 1.5 }) });
+                    await Json(context, 200, new { apps = new[] { new { takes = 15 }, new { takes = 9 } }, points = days.Select((w,i) => new { date = DateTime.Today.AddDays(i-6).ToString("yyyy-MM-dd"), words = w, time_saved = w * 1.5 }) });
                     break;
                 case ("GET", CoworkerApiV1.PlaybooksList):
                     await Json(context, 200, new { playbooks = Array.Empty<object>() });
                     break;
                 case ("GET", var history) when history == CoworkerApiV1.HistoryList(UserId):
-                    var lines = new[] { "Let's meet at the office at noon. I'll bring the first draft.", "The design is ready. Could you send me your feedback by Friday?", "Add the notes from our call to the project plan." };
+                    var lines = new[] { "Let's meet at the office at noon. I'll bring the first draft.", "The design is ready. Could you send me your feedback by Friday?", "Add the notes from our call to the project plan.", "I sent the revised estimate to the team." };
                     await Json(context, 200, new { transcriptions = lines.Select((text,i) => new { id = "sample-" + i, result = text, created_at = DateTime.UtcNow.AddMinutes(-8 - 41 * i).ToString("o") }) });
                     break;
                 case ("GET", CoworkerApiV1.MeGet):

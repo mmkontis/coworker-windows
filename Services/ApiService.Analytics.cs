@@ -52,7 +52,17 @@ public partial class ApiService
             dictCount, null, weeklyWords, weeklyWords / (wpm / 60.0));
     }
 
-    /// Days are clamped to 1-90 like the Mac.
+    // As on Mac, count all of today's takes, independent of the four rows shown on Home.
+    public async Task<int?> FetchTodayDictations()
+    {
+        try
+        {
+            var day = await _api.GetAsync<DailyProductivityResponse>($"{CoworkerApiV1.AnalyticsDaily}?days=1");
+            return day.Apps?.Sum(app => app.Takes);
+        }
+        catch (ApiException) { return null; }
+    }
+
     public async Task<List<DailyProductivityPoint>> FetchDailyProductivity(int days = 30)
     {
         days = Math.Clamp(days, 1, 90);
@@ -79,7 +89,10 @@ public partial class ApiService
 
     private record DailyProductivityResponse(
         [property: JsonPropertyName("points")] List<DailyProductivityDto>? Points,
+        [property: JsonPropertyName("apps")] List<DailyAppDto>? Apps,
         [property: JsonPropertyName("tested_typing_wpm")] int? TestedTypingWpm);
+
+    private record DailyAppDto([property: JsonPropertyName("takes")] int Takes);
 
     private record DailyProductivityDto(
         [property: JsonPropertyName("date")] string? Date,

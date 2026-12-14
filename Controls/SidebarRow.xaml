@@ -9,7 +9,7 @@
     <Button x:Name="RowButton" Style="{StaticResource SidebarPlainButtonStyle}" Click="OnClick">
         <Grid>
             <Border x:Name="SelectedFill" Background="{StaticResource SidebarSelectedFill}" CornerRadius="10" Opacity="0" />
-            <Grid Padding="16,10" ColumnSpacing="12">
+            <Grid Padding="16,9" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="24" />
                     <ColumnDefinition Width="*" />
