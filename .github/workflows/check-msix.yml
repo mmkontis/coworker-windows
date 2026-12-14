@@ -47,6 +47,15 @@ jobs:
           Copy-Item "$out\check\resources.pri" "$diagnostics\reindexed.pri"
           & $makePri dump /if "$diagnostics\reindexed.pri" /of "$diagnostics\reindexed.xml" /dt detailed /o
           if ($LASTEXITCODE) { throw 'Reindexed SDK XML export failed.' }
+          $sample = Join-Path $env:RUNNER_TEMP 'resource-sample'
+          New-Item -ItemType Directory -Path $sample | Out-Null
+          Copy-Item "$layout\resources.pri" "$sample\resources.pri"
+          foreach ($n in 1,2) {
+            $name = "Coworker.TestResourceMap$n".PadRight(47, [char](65+$n))
+            & $makePri new /pr $sample /cf .\installer\msix\priconfig.xml /in $name /of "$diagnostics\test$n.pri" /o
+            if ($LASTEXITCODE) { throw 'Sample resource generation failed.' }
+          }
+          Get-FileHash "$layout\resources.pri" | Format-List Hash
       - name: Save public test resource maps for cross platform comparison
         if: always()
         uses: actions/upload-artifact@v4
