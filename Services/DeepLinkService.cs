@@ -1,4 +1,5 @@
 using Coworker.Helpers;
+using Coworker.Models;
 
 namespace Coworker.Services;
 
@@ -9,7 +10,15 @@ public static class DeepLinkService
     /// Signs in from a connection link, then raises the window and reports the outcome. UI thread.
     public static async Task HandleAsync(string url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsConnectionLink(uri))
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            uri.Scheme.Equals(ApiConstants.CoworkerAlternateScheme, StringComparison.OrdinalIgnoreCase) &&
+            uri.Host.Equals("stats", StringComparison.OrdinalIgnoreCase))
+        {
+            WindowService.Shared.Show();
+            NavigationService.Shared.Navigate(AppTab.Analytics);
+            return;
+        }
+        if (uri == null || !IsConnectionLink(uri))
         {
             DebugLog.Write($"Deep link ignored: {uri?.Scheme}://{uri?.Host}");
             return;
