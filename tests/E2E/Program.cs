@@ -355,6 +355,8 @@ internal static class Program
         if (!(await Find("meeting-status")).Name.Contains("system audio"))
             throw new InvalidOperationException("Missing stereo capture indicator");
         await Task.Delay(600);
+        Speaker.PlayOnDefault();
+        await Task.Delay(350);
         Speaker.Play(Path.Combine(clips, "office-at-noon.wav"));
         await Task.Delay(550);
         await Open("meeting-stop","meeting-review");

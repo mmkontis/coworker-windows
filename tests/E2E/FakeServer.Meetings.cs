@@ -57,7 +57,7 @@ internal sealed partial class FakeServer
             if (reader.WaveFormat.SampleRate != 16000 || reader.WaveFormat.Channels != 2 || reader.WaveFormat.BitsPerSample != 16 ||
                 reader.Read(pcm, 0, pcm.Length) != pcm.Length || pcm.Length < 64000)
                 throw new InvalidOperationException("Expected 16 kHz stereo meeting audio");
-            // VB-CABLE routes the same playback through the default microphone and loopback.
+            // Check the virtual microphone and default output independently.
             var mic = new byte[pcm.Length / 2];
             var system = new byte[pcm.Length / 2];
             for (int i = 0; i < pcm.Length; i += 4)
@@ -74,6 +74,22 @@ internal sealed partial class FakeServer
                 Speaker.SavePcm16k(mic, Path.Combine(output, "meeting-mic.wav"));
                 Speaker.SavePcm16k(system, Path.Combine(output, "meeting-playback.wav"));
             }
+            // Check the 750 Hz marker in 100 ms windows, tolerating output latency.
+            double marker = 0;
+            for (int begin = 0; begin + 3200 <= system.Length; begin += 3200)
+            {
+                double x = 0, y = 0;
+                for (int j = 0; j < 1600; j++)
+                {
+                    double sample = BitConverter.ToInt16(system, begin + 2 * j) / 32768.0;
+                    double angle = 2 * Math.PI * 750 * j / 16000;
+                    x += sample * Math.Cos(angle);
+                    y += sample * Math.Sin(angle);
+                }
+                marker = Math.Max(marker, Math.Sqrt(x * x + y * y) / 800);
+            }
+            Write($"Default playback marker {marker:F5}");
+            if (marker < 0.002) throw new InvalidOperationException("Missing default playback marker");
             // Require one retry. The same still-readable WAV and meeting id must reach storage again.
             MeetingAudioReceived = ++_puts == 2;
             await Json(context, MeetingAudioReceived ? 200 : 503, new { });

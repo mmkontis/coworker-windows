@@ -1,4 +1,6 @@
 using NAudio.Wave;
+using NAudio.CoreAudioApi;
+using NAudio.Wave.SampleProviders;
 
 namespace Coworker.E2E;
 
@@ -28,6 +30,24 @@ internal static class Speaker
         var deadline = DateTime.UtcNow + reader.TotalTime + TimeSpan.FromSeconds(5);
         while (output.PlaybackState == PlaybackState.Playing && DateTime.UtcNow < deadline) Thread.Sleep(20);
         return reader.TotalTime;
+    }
+
+    // The test runner can choose the 16-channel output as its default even though
+    // the virtual microphone is fed through the other cable. Exercise both paths.
+    public static void PlayOnDefault()
+    {
+        using var devices = new MMDeviceEnumerator();
+        using var device = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        using var output = new WasapiOut(device, AudioClientShareMode.Shared, false, 80);
+        using var client = device.AudioClient;
+        var format = client.MixFormat;
+        Console.WriteLine($"Meeting playback on {device.FriendlyName}, {format.Channels}ch {format.SampleRate}Hz");
+        var tone = new SignalGenerator(format.SampleRate, format.Channels)
+            { Frequency = 750, Gain = 0.18, Type = SignalGeneratorType.Sin };
+        output.Init(tone.Take(TimeSpan.FromSeconds(1)).ToWaveProvider());
+        output.Play();
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (output.PlaybackState == PlaybackState.Playing && DateTime.UtcNow < deadline) Thread.Sleep(20);
     }
 
     /// The cable's playback side. Windows may name it "CABLE Input (VB-Audio Virtual Cable)" or, with no rename,
