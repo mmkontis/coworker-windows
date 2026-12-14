@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Services\MeetingTimeline.cs" Link="Core\MeetingTimeline.cs" />
     <Compile Include="..\..\Models\Meeting.cs" Link="Core\Meeting.cs" />
     <Compile Include="..\..\Services\ActivityPeriod.cs" Link="Core\ActivityPeriod.cs" />
     <Compile Include="..\..\Paste\DictationPolicy.cs" Link="Core\DictationPolicy.cs" />

@@ -88,6 +88,7 @@ public partial class App : Application
 
     public static void Quit()
     {
+        if (!IsSessionEnding && MeetingRecording.Shared.ProtectOpenMeeting()) return;
         PrepareToQuit();
         Current.Exit();
     }
@@ -96,6 +97,7 @@ public partial class App : Application
     /// for this one to let go of the single-instance mutex.
     public static void Restart()
     {
+        if (MeetingRecording.Shared.ProtectOpenMeeting()) return;
         var exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exe)) return;
 

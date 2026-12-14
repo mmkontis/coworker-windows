@@ -46,6 +46,7 @@ public sealed class UpdateService
     private Task<UpdateEngine>? _engineTask;
     private bool _started;
     private volatile bool _dictating;
+    private volatile bool _meetingOpen;
     private volatile bool _backgroundBusy;
     private volatile bool _requiredAlertShown;
     private UpdateWindow? _window;
@@ -74,6 +75,9 @@ public sealed class UpdateService
         // The recording state is UI-thread only; keep a copy the updater can read from any thread.
         UiThread.Post(() =>
         {
+            void TrackMeeting() => _meetingOpen = MeetingRecording.Shared.State != MeetingRecording.Phase.Idle;
+            TrackMeeting();
+            MeetingRecording.Shared.Changed += TrackMeeting;
             _dictating = DictationController.Shared.State != DictationState.Idle;
             DictationController.Shared.StateChanged += state => _dictating = state != DictationState.Idle;
         });
@@ -204,7 +208,7 @@ public sealed class UpdateService
     {
         while (true)
         {
-            if (_dictating || IsUserFlowActive)
+            if (_dictating || _meetingOpen || IsUserFlowActive)
             {
                 await Task.Delay(WaitForIdlePoll).ConfigureAwait(false);
                 continue;
@@ -403,11 +407,11 @@ public sealed class UpdateService
 
         while (true)
         {
-            if (_dictating)
+            if (_dictating || _meetingOpen)
             {
                 // Not in Sparkle: the installer restarts the app, which would drop a dictation in flight.
                 window.Present(new UpdateView("Ready to Install",
-                    $"{AppDisplayName} will restart to install the update as soon as your current dictation finishes.",
+                    $"{AppDisplayName} will restart to install the update after you finish your dictation or save or discard your meeting.",
                     Progress: UpdateProgressMode.Indeterminate));
                 await Task.Delay(TimeSpan.FromMilliseconds(500));
                 continue;
@@ -525,7 +529,7 @@ public sealed class UpdateService
             UserAgent = $"Coworker-Windows/{ApiConstants.AppVersion} (build {ApiConstants.AppBuild})",
             Log = DebugLog.Write,
             QuitApplication = QuitForInstaller,
-            CanQuitNow = () => !_dictating,
+            CanQuitNow = () => !_dictating && !_meetingOpen,
         });
         DebugLog.Write($"Updater ready: feed {feed}, running {ApiConstants.AppVersionDisplay}.");
         return engine;

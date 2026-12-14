@@ -195,7 +195,7 @@ public sealed partial class MeetingsPage : Page
 
     private void StartRecording(object sender, RoutedEventArgs e)
     {
-        var error = MeetingRecording.Shared.Start(TitleBox.Text.Trim());
+        var error = MeetingRecording.Shared.Start(TitleBox.Text.Trim(), IncludeSystem.IsChecked == true);
         if (error == null) Dismiss();
         else Set(Error, error);
     }
