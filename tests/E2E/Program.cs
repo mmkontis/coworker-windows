@@ -3,13 +3,15 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FlaUI.Core.Capturing;
+using FlaUI.Core.AutomationElements;
+using FlaUI.UIA3;
 using NAudio.CoreAudioApi;
 
 namespace Coworker.E2E;
 
 /// <summary>
 /// End-to-end dictation on the real Coworker.exe, as a user does it:
-///   1. the app starts signed in (settings written the way a signed-in install has them) against a fake server;
+///   1. the app signs in with an email code against a local test server;
 ///   2. Notepad gets some text typed into it, with real key presses;
 ///   3. the test holds Ctrl+Shift, plays a recorded voice into the virtual microphone, and lets go;
 ///   4. the app records, streams the audio to the server, gets the transcript back and pastes it into Notepad;
@@ -53,7 +55,7 @@ internal static class Program
         Console.WriteLine($"Fake server on {server.BaseUrl}");
 
         var dataDir = Path.Combine(outDir, "appdata");
-        WriteSignedInSettings(dataDir);
+        WriteFirstRunSettings(dataDir);
 
         using var recorder = ScreenRecorder.Start(Path.Combine(outDir, "screen.mp4"));
         var results = new List<Result>();
@@ -62,13 +64,16 @@ internal static class Program
         try
         {
             coworker = LaunchCoworker(app, server.BaseUrl, dataDir);
+            using var automation = new UIA3Automation();
+            var appWindow = SignIn(automation, coworker);
             var ready = await Task.WhenAny(server.Connected, Task.Delay(TimeSpan.FromSeconds(60)));
             if (ready != server.Connected)
                 throw new InvalidOperationException("Coworker did not connect to the server within 60 s (not signed in, or it did not start)");
             Console.WriteLine("Coworker is running, signed in and connected");
             await Task.Delay(TimeSpan.FromSeconds(3));   // let the dictionary and model list load
 
-            Screenshot(Path.Combine(outDir, "coworker-home.png"));
+            Screenshot(Path.Combine(outDir, "coworker-desktop.png"));
+            Capture.Element(appWindow).ToFile(Path.Combine(outDir, "coworker-home.png"));
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
@@ -201,17 +206,14 @@ internal static class Program
         return process;
     }
 
-    /// The settings a signed-in install has. The app moves the token out of settings.json into the
+    /// Completed setup, with no account. Exercise the real email and code controls before dictating.
     /// credential store on first read (SettingsStore.TryRead), as it does for an install from before that store.
-    private static void WriteSignedInSettings(string dataDir)
+    private static void WriteFirstRunSettings(string dataDir)
     {
         Directory.CreateDirectory(dataDir);
         var settings = new JsonObject
         {
-            ["accessToken"] = FakeJwt(),
-            ["userEmail"] = FakeServer.Email,
-            ["connectedUserId"] = FakeServer.UserId,
-            ["isConnected"] = true,
+            ["isConnected"] = false,
             ["deviceId"] = FakeServer.DeviceId,
             ["hasCompletedOnboarding"] = true,
             ["dictationShortcut"] = "Ctrl+Shift",
@@ -225,7 +227,44 @@ internal static class Program
         File.WriteAllText(Path.Combine(dataDir, "debug.flag"), "end-to-end test");   // turns on debug.log
     }
 
-    private static string FakeJwt()
+    // A localhost-only simulated challenge, regenerated on each test process.
+    internal static readonly string SampleCode = Random.Shared.Next(100000, 1000000).ToString();
+
+    private static Window SignIn(UIA3Automation automation, Process app)
+    {
+        Window? window = null;
+        AutomationElement WaitFor(string id)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(35);
+            while (!app.HasExited && DateTime.UtcNow < deadline)
+            {
+                var candidates = automation.GetDesktop().FindAllChildren(cf => cf.ByProcessId(app.Id));
+                foreach (var candidate in candidates)
+                {
+                    if (candidate.FindFirstDescendant(cf => cf.ByAutomationId(id)) is { } field && !field.IsOffscreen && field.IsEnabled)
+                    {
+                        window = candidate.AsWindow();
+                        return field;
+                    }
+                }
+                Thread.Sleep(200);
+            }
+            throw new InvalidOperationException($"Login control unavailable: {id}");
+        }
+        var email = WaitFor("login-email");
+        window!.SetForeground();
+        email.Click();
+        Keyboard.Type(FakeServer.Email);
+        WaitFor("login-action").Click();
+        WaitFor("login-code").Click();
+        Keyboard.Type(SampleCode);
+        WaitFor("login-action").Click();
+        WaitFor("account-menu");
+        Console.WriteLine("Signed in through Continue with email against the local test service.");
+        return window!;
+    }
+
+    internal static string FakeJwt()
     {
         static string B64(string json) => Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var exp = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds();

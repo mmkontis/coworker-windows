@@ -20,7 +20,7 @@
                 </LinearGradientBrush>
             </Rectangle.Fill>
         </Rectangle>
-        <Rectangle x:Name="CleanBorder" Width="1" HorizontalAlignment="Right"
+        <Rectangle x:Name="CleanBorder" Width="0" HorizontalAlignment="Right"
                    Fill="{StaticResource SidebarBorderBrush}" IsHitTestVisible="False" />
 
         <Grid>

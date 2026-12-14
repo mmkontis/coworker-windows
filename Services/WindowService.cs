@@ -14,8 +14,8 @@ public sealed class WindowService
     public static WindowService Shared { get; } = new();
 
     // Mac contentRect / contentMinSize, in DIP.
-    private const int DefaultWidth = 1280;
-    private const int DefaultHeight = 800;
+    private const int DefaultWidth = 1392;
+    private const int DefaultHeight = 850;
     private const int MinWidth = 1040;
     private const int MinHeight = 680;
 

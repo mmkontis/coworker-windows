@@ -1,158 +1,169 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Coworker.Models;
 using Coworker.Services;
+using Coworker.Paste;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using System.Globalization;
+using Windows.UI;
 
 namespace Coworker.Pages;
 
 public sealed partial class DashboardPage : Page
 {
-    private int _rangeDays = AppSettings.Instance.DashboardRangeDays == 30 ? 30 : 7;
-    private int _request;   // newest load; an older one finishing late is ignored
+    private readonly AppSettings _settings = AppSettings.Instance;
+    private int _request;
+    private int _tip = (DateTime.Today.DayOfYear - 1) / 7;
+    private static readonly (string Title, string Body, string Action, AppTab Tab)[] Tips =
+    {
+        ("Give names the right spelling", "Add names and specialist terms to your dictionary so Coworker knows how to write them when you speak.", "Open dictionary", AppTab.Dictionary),
+        ("Keep a draft when you need one", "Using the default Ctrl+Shift shortcut? Tap Alt while recording to skip Auto-Enter for that message.", "Review Auto-Enter", AppTab.Settings),
+        ("Choose how much to correct", "With Proofread set to Auto, short replies stay as dictated and longer passages get a spelling and grammar check.", "Open settings", AppTab.Settings),
+        ("Say less when you repeat yourself", "Create a voice shortcut for a phrase you type often, like directions to your office or a meeting link.", "Open shortcuts", AppTab.VoiceCommands),
+    };
 
     public DashboardPage()
     {
         InitializeComponent();
-        LoadActions();
-        UpdateRangeButtons();
-        Loaded += (_, _) => FetchMetrics();
+        DictateKey.ShortcutRecorded += key => SaveKeys(key, _settings.ChatShortcut);
+        ChatKey.ShortcutRecorded += key => SaveKeys(_settings.DictationShortcut, key);
+        Loaded += (_, _) => { ShowKeys(); ShowTip(); Refresh(); };
+        Unloaded += (_, _) => ++_request;
     }
 
-    // Words and time saved for the chosen period (only those days are read, not the whole history),
-    // with the dictionary and playbook counts. Skeletons stand in until all of it has arrived.
-    private async void FetchMetrics()
+    private void ShowKeys()
     {
-        var request = ++_request;
-        var days = _rangeDays;
+        HintKeys.Text = _settings.DictationShortcut.Replace("+", " + ");
+        DictateKey.Shortcut = _settings.DictationShortcut;
+        ChatKey.Shortcut = _settings.ChatShortcut;
+        ChatKey.IsEnabled = _settings.ChatModeEnabled;
+        if (!ChatKey.IsEnabled) ChatHint.Text = "Chat mode is off";
+    }
 
-        if (string.IsNullOrEmpty(AppSettings.Instance.AccessToken))
+    private void SaveKeys(string dictate, string chat)
+    {
+        if (!HotkeyShortcut.TryParse(dictate, out var a) || !HotkeyShortcut.TryParse(chat, out var b) ||
+            !a.IsValid || !b.IsValid || a == b ||
+            (_settings.TranslateShortcutEnabled && HotkeyShortcut.TryParse(_settings.TranslateShortcut, out var t) && (t == a || t == b)) ||
+            (HotkeyShortcut.TryParse(_settings.ClipboardShortcut, out var c) && (c == a || c == b)))
         {
-            ShowMetrics(null, "Sign in to see your stats");
+            KeyError.Visibility = Visibility.Visible;
+            ShowKeys();
             return;
         }
+        KeyError.Visibility = Visibility.Collapsed;
+        _settings.DictationShortcut = dictate;
+        _settings.ChatShortcut = chat;
+        _settings.Save();
+        GlobalHotkeyService.Instance?.RegisterAllHotkeys();
+        ShowKeys();
+    }
 
-        ShowMetrics(null);
+    private void ShowTip()
+    {
+        var tip = Tips[_tip % Tips.Length];
+        TipTitle.Text = tip.Title;
+        TipBody.Text = tip.Body;
+        TipAction.Content = tip.Action;
+        TipAction.Tag = tip.Tab.ToString();
+    }
+
+    private void OnNextTip(object sender, RoutedEventArgs e) { ++_tip; ShowTip(); }
+    private void OnRefresh(object sender, RoutedEventArgs e) => Refresh();
+    private void OnNavigate(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag } && Enum.TryParse<AppTab>(tag, out var tab))
+            NavigationService.Shared.Navigate(tab);
+    }
+
+    private async void Refresh()
+    {
+        var id = ++_request;
+        var name = _settings.UserFullName?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        Greeting.Text = string.IsNullOrEmpty(name) ? "Welcome back" : $"Hi, {name}";
+        var history = LoadRecentAsync(id);
         try
         {
-            var dailyTask = ApiService.Shared.FetchDailyProductivity(days);
-            var playbooksTask = ApiService.Shared.GetPlaybooks();
-            var dictionaryTask = ApiService.Shared.GetDictionaryEntries();
-            await Task.WhenAll(dailyTask, playbooksTask, dictionaryTask);
-            if (request != _request) return;
-
-            var daily = dailyTask.Result;
-            ShowMetrics(new Totals(daily.Sum(p => p.Words), daily.Sum(p => p.TimeSaved),
-                dictionaryTask.Result.Count, playbooksTask.Result.Count));
-        }
-        catch (Exception ex)
-        {
-            if (request == _request) ShowMetrics(null, $"Couldn't load: {ex.Message}");
-        }
-    }
-
-    private sealed record Totals(int Words, double TimeSaved, int DictionaryCount, int PlaybookCount);
-
-    /// <param name="totals">Null while loading (skeletons) or when <paramref name="problem"/> says why.</param>
-    private void ShowMetrics(Totals? totals, string? problem = null)
-    {
-        var loading = totals == null && problem == null;
-        var period = _rangeDays == 30 ? "Last 30 days" : "Last 7 days";
-        var wpm = AppSettings.Instance.TestedTypingWpm is > 0 and var tested ? tested : 40;
-
-        MetricViewModel Metric(string icon, string label, string value, string helper, string tag) =>
-            new(icon, label, value, problem ?? helper, tag, loading);
-
-        MetricsRepeater.ItemsSource = new[]
-        {
-            Metric("\uE8F2", "WORDS", totals?.Words.ToString("N0") ?? "—", period, "Analytics"),
-            Metric("\uE823", "TIME SAVED", totals != null ? FormatTime(totals.TimeSaved) : "—", $"{period} at {wpm} WPM", "Analytics"),
-            Metric("\uE82D", "DICTIONARY", totals?.DictionaryCount.ToString() ?? "—", "Custom entries", "Dictionary"),
-            Metric("\uE8A5", "PLAYBOOKS", totals?.PlaybookCount.ToString() ?? "—", "Prompt templates", "Playbooks"),
-        };
-    }
-
-    private void OnRangeClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var days) || days == _rangeDays) return;
-        _rangeDays = days;
-        AppSettings.Instance.DashboardRangeDays = days;
-        AppSettings.Instance.Save();
-        UpdateRangeButtons();
-        FetchMetrics();
-    }
-
-    // The selected period in the accent colour, the other plain (as on the Analytics page).
-    private void UpdateRangeButtons()
-    {
-        var accent = (SolidColorBrush)Application.Current.Resources["CwAccentBrush"];
-        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var white = new SolidColorBrush(Microsoft.UI.Colors.White);
-        var secondary = (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        foreach (var (button, days) in new[] { (Range7D, 7), (Range30D, 30) })
-        {
-            var selected = days == _rangeDays;
-            button.Background = selected ? accent : clear;
-            button.Foreground = selected ? white : secondary;
-        }
-    }
-
-    private void LoadActions()
-    {
-        var actions = new[]
-        {
-            new ActionViewModel("\uE710", "Add Entry", "New dictionary item", "Dictionary"),
-            new ActionViewModel("\uE77B", "Contacts", "Manage people", "Contacts"),
-            new ActionViewModel("\uE72C", "Sync Contacts", "Refresh system contacts", "SyncContacts"),
-            new ActionViewModel("\uE713", "Settings", "App configuration", "Settings"),
-        };
-        ActionsRepeater.ItemsSource = actions;
-    }
-
-    private void OnRefresh(object sender, RoutedEventArgs e)
-    {
-        FetchMetrics();
-    }
-
-    private void OnMetricClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is string tag)
-        {
-            var mainWindow = App.MainWindow as MainWindow;
-            if (Enum.TryParse<AppTab>(tag, out var tab))
+            var points = await ApiService.Shared.FetchDailyProductivity(7);
+            if (id != _request) return;
+            var week = Enumerable.Range(0, 7).Select(i => DateTime.Today.AddDays(i - 6))
+                .Select(day => points.FirstOrDefault(p => p.Date.Date == day) ?? new ApiService.DailyProductivityPoint(day, 0, 0)).ToArray();
+            TodayValue.Text = FormatTime(week[^1].TimeSaved);
+            TodaySummary.Text = $"{week[^1].Words:N0} words dictated";
+            WeekSummary.Text = $"This week   {FormatTime(week.Sum(day => day.TimeSaved))} saved";
+            WeekBars.Children.Clear();
+            WeekBars.ColumnDefinitions.Clear();
+            var max = Math.Max(1, week.Max(day => day.Words));
+            for (int i = 0; i < week.Length; ++i)
             {
-                mainWindow?.NavigateTo(tab);
+                var day = week[i];
+                WeekBars.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var body = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom };
+                body.Children.Add(new Border { Background = (Brush)Application.Current.Resources["CwAccentBrush"],
+                    Height = Math.Max(3, 56.0 * day.Words / max), Opacity = i == 6 ? 1 : .26, CornerRadius = new CornerRadius(4) });
+                body.Children.Add(new TextBlock { Text = day.Date.ToString("ddd", CultureInfo.CurrentCulture), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 });
+                var button = new Button { Content = body, Tag = "Analytics", BorderThickness = new Thickness(0),
+                    Padding = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                var label = $"{day.Date:dddd}, {day.Words:N0} words";
+                AutomationProperties.SetName(button, label);
+                ToolTipService.SetToolTip(button, label);
+                button.Click += OnNavigate;
+                Grid.SetColumn(button, i);
+                WeekBars.Children.Add(button);
             }
         }
+        catch (ApiException)
+        {
+            if (id == _request) TodaySummary.Text = "Stats unavailable. Refresh to try again.";
+        }
+        await history;
     }
 
-    private void OnActionClick(object sender, RoutedEventArgs e)
+    private async Task LoadRecentAsync(int id)
     {
-        if (sender is Button btn && btn.Tag is string tag)
+        try
         {
-            var mainWindow = App.MainWindow as MainWindow;
-            if (Enum.TryParse<AppTab>(tag, out var tab))
+            var recent = await ApiService.Shared.GetTranscriptionHistory(3);
+            if (id != _request) return;
+            RecentRows.Children.Clear();
+            foreach (var item in recent.Take(3))
             {
-                mainWindow?.NavigateTo(tab);
+                var row = new Grid { ColumnSpacing = 12, MinHeight = 45, BorderThickness = new Thickness(0, RecentRows.Children.Count == 0 ? 0 : 1, 0, 0),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(25, 128, 128, 128)) };
+                foreach (var size in new[] { GridLength.Auto, new GridLength(1,GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = size });
+                row.Children.Add(new FontIcon { Glyph = "\uE720", FontSize = 14, Opacity = .65 });
+                var text = new TextBlock { Text = item.Text.ReplaceLineEndings(" "), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, VerticalAlignment = VerticalAlignment.Center };
+                var time = new TextBlock { Text = item.Timestamp.ToLocalTime().ToString("t"), FontSize = 12, Opacity = .65, VerticalAlignment = VerticalAlignment.Center };
+                var copy = new Button { Content = new FontIcon { Glyph = "\uE8C8", FontSize = 14 }, CornerRadius = new CornerRadius(8), Padding = new Thickness(7) };
+                AutomationProperties.SetName(copy, "Copy transcription");
+                ToolTipService.SetToolTip(copy, "Copy");
+                copy.Click += (_, _) => copy.Content = ClipboardWriter.SetText(item.Text) ? "Copied" : "Try again";
+                Grid.SetColumn(text, 1); Grid.SetColumn(time, 2); Grid.SetColumn(copy, 3);
+                row.Children.Add(text); row.Children.Add(time); row.Children.Add(copy);
+                RecentRows.Children.Add(row);
             }
+            if (recent.Count == 0) RecentMessage("Say your first sentence. Click a text box, hold " + _settings.DictationShortcut + " and talk.");
         }
+        catch (ApiException)
+        {
+            if (id == _request) RecentMessage("Transcriptions are unavailable. Refresh to try again.");
+        }
+    }
+
+    private void RecentMessage(string message)
+    {
+        RecentRows.Children.Clear();
+        RecentRows.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,14,0,14) });
     }
 
     private static string FormatTime(double seconds)
     {
-        var hours = (int)seconds / 3600;
-        var minutes = (int)seconds / 60 % 60;
-        var secs = (int)seconds % 60;
-
-        if (hours > 0) return $"{hours}h {minutes}m";
-        if (minutes > 0) return $"{minutes}m {secs}s";
-        return $"{secs}s";
+        var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return span.TotalHours >= 1 ? $"{(int)span.TotalHours}h {span.Minutes}m" :
+            span.TotalMinutes >= 1 ? $"{span.Minutes}m {span.Seconds}s" : $"{span.Seconds}s";
     }
 }
-
-public record MetricViewModel(string Icon, string Label, string Value, string Helper, string? Tag = null, bool Loading = false)
-{
-    public Visibility ValueVisibility => Loading ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility SkeletonVisibility => Loading ? Visibility.Visible : Visibility.Collapsed;
-}
-public record ActionViewModel(string Icon, string Title, string Description, string Tag);

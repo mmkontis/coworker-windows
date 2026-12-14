@@ -7,6 +7,25 @@ public partial class ApiService
 {
     private static readonly ApiRequestOptions NoRefresh = new() { RefreshOnUnauthorized = false, Timeout = TimeSpan.FromSeconds(15) };
 
+    private static readonly ApiRequestOptions EmailOptions = new()
+        { Authenticated = false, RefreshOnUnauthorized = false, Timeout = TimeSpan.FromSeconds(20) };
+
+    public async Task RequestEmailCodeAsync(string email)
+    {
+        var response = await _api.SendJsonAsync<EmailSent>(HttpMethod.Post, CoworkerApiV1.AuthEmailStart,
+            new { email }, EmailOptions);
+        if (!response.Sent) throw ApiException.InvalidResponse();
+    }
+
+    private record EmailSent([property: JsonPropertyName("sent")] bool Sent);
+
+    internal async Task<ConnectDeviceResult> VerifyEmailAsync(string email, string code)
+    {
+        var dto = await _api.SendJsonAsync<ConnectDeviceResponse>(HttpMethod.Post, CoworkerApiV1.AuthEmailVerify,
+            new { email, code, device_id = GetDeviceId() }, EmailOptions);
+        return ToResult(dto, email) ?? throw ApiException.InvalidResponse();
+    }
+
     /// Exchanges the one-time connect token from the sign-in deep link for a session.
     /// Network only: <see cref="SessionService"/> stores the result.
     public async Task<ConnectDeviceResult?> ConnectDevice(string connectToken, string? email = null)
