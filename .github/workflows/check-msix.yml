@@ -1,0 +1,66 @@
+# Windows CI only. No signing material or signed copies leave the disposable runner.
+name: Coworker MSIX launch check
+on:
+  push:
+    branches: [try-msix-smoke-1214]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - name: Fetch the exact test package from the successful build
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49268412801
+          name: coworker-msix-packaging-test
+      - name: Install, open twice, and remove the test MSIX
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use an ephemeral GitHub runner.' }
+          $original = Get-Item .\Coworker-PackagingTest-1.0.2.0-x64.msix
+          if ((Get-FileHash $original.FullName).Hash -ne '62e67137d120ba7b81c46b316198df32c26052dfeee753a31cf178444e624726') { throw 'Unexpected test build.' }
+          if (Get-AppxPackage -Name Coworker.PackagingTest) { throw 'Test identity in use.' }
+          $app = Join-Path $env:RUNNER_TEMP 'test-only.msix'
+          Copy-Item $original.FullName $app
+          $kits = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10'
+          $tool = Get-ChildItem "$kits\bin\10.*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          if (!$tool) { throw 'No Windows SDK signing tool found.' }
+          $cert = New-SelfSignedCertificate -Subject 'CN=Coworker Packaging Test' -Type CodeSigningCert -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddHours(1)
+          try {
+            & $tool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $app
+            if ($LASTEXITCODE) { throw 'Signing failed.' }
+            $pub = Join-Path $env:RUNNER_TEMP 'test-only.cer'
+            Export-Certificate -Cert $cert -FilePath $pub | Out-Null
+            Import-Certificate -FilePath $pub -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+            Add-AppxPackage -Path $app
+            $pkg = Get-AppxPackage -Name Coworker.PackagingTest
+            if (!$pkg -or $pkg.Status -ne 'Ok' -or $pkg.Version -ne '1.0.2.0') { throw 'Unexpected MSIX registration.' }
+            Write-Output "Registered $($pkg.PackageFullName)"
+            $aumid = "$($pkg.PackageFamilyName)!Coworker"
+            $exe = Join-Path $pkg.InstallLocation 'Coworker.exe'
+            foreach ($round in 1,2) {
+              Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$aumid"
+              Start-Sleep -Seconds 15
+              $running = @(Get-Process Coworker -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+              if ($running.Count -ne 1 -or !$running[0].Responding -or !$running[0].MainWindowHandle) {
+                Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-1)} -ErrorAction SilentlyContinue | Where-Object Message -match 'Coworker' | Select-Object -First 3 -ExpandProperty Message
+                throw "No responsive packaged window on launch $round"
+              }
+              Write-Output "Launch $round verified: $($running[0].MainWindowTitle), version $($running[0].FileVersion)"
+              Stop-Process -Id $running[0].Id -Force
+              Start-Sleep -Seconds 2
+            }
+            if (Test-Path "$kits\App Certification Kit\appcert.exe") { Write-Output 'App Certification Kit available.' } else { Write-Output 'App Certification Kit unavailable.' }
+          } finally {
+            Get-AppxPackage -Name Coworker.PackagingTest | Remove-AppxPackage -ErrorAction Continue
+            Remove-Item "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction Continue
+          }
+          if (Get-AppxPackage -Name Coworker.PackagingTest) { throw 'Package still installed.' }
+          Write-Output 'Test package uninstalled.'
+
