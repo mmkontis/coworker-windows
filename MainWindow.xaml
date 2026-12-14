@@ -6,7 +6,7 @@
     xmlns:pages="using:Coworker.Pages"
     Title="Coworker">
 
-    <Grid x:Name="RootGrid" CornerRadius="14">
+    <Grid x:Name="RootGrid" Background="{ThemeResource DeskSurface}">
         <!-- Signed in: sidebar (260) and the page frame. -->
         <Grid x:Name="MainLayout" Background="{StaticResource SidebarSurfaceBrush}">
             <Grid.ColumnDefinitions>
@@ -16,7 +16,7 @@
 
             <controls:Sidebar x:Name="Sidebar" />
 
-            <Grid x:Name="PageHost" Grid.Column="1" Margin="0,5,5,5" CornerRadius="16" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+            <Grid x:Name="PageHost" Grid.Column="1" Margin="0" CornerRadius="14" BorderThickness="1,0,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource DeskSurface}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="32" />
                     <RowDefinition Height="*" />
@@ -26,9 +26,8 @@
             </Grid>
         </Grid>
 
-        <!-- Window drag strip (also the space of the caption buttons); the sidebar's own top padding
-             keeps it free of controls. -->
-        <Border x:Name="TitleBarDragRegion" Height="32" VerticalAlignment="Top" Background="Transparent" />
+        <!-- Only the content column is draggable. Keep the raised sidebar Chat button clickable. -->
+        <Border x:Name="TitleBarDragRegion" Margin="260,0,0,0" Height="32" VerticalAlignment="Top" Background="Transparent" />
 
         <!-- Signed out, and first run: these replace the whole window (Mac AppView). -->
         <pages:LoginPage x:Name="LoginPage" Visibility="Collapsed" />

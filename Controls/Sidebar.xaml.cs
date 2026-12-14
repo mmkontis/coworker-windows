@@ -415,6 +415,8 @@ public sealed partial class Sidebar : UserControl
         AvatarPhoto.Visibility = Visibility.Collapsed;
     }
 
+    private void OnChatClick(object sender, RoutedEventArgs e) => NavigationService.Shared.Navigate(AppTab.Chat);
+
     private void OnUserClick(object sender, RoutedEventArgs e)
     {
         _workspaceFlyout.Hide();

@@ -33,7 +33,8 @@
             </Grid.RowDefinitions>
 
             <!-- Header: 36 icon (radius 9) + "Coworker" 17 bold, tracking -0.2. -->
-            <StackPanel Orientation="Horizontal" Spacing="10" Margin="16,44,16,18">
+            <Grid Margin="16,20,16,18">
+                <StackPanel Orientation="Horizontal" Spacing="10">
                 <Grid Width="36" Height="36">
                     <Border x:Name="LogoShadow" />
                     <Border CornerRadius="9">
@@ -42,7 +43,12 @@
                 </Grid>
                 <TextBlock Text="Coworker" FontSize="17" FontWeight="Bold" CharacterSpacing="-12" VerticalAlignment="Center"
                            Foreground="{StaticResource SidebarPrimaryText}" />
-            </StackPanel>
+                </StackPanel>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="8" Padding="7"
+                        Background="Transparent" BorderThickness="0" Foreground="{StaticResource SidebarSecondaryText}"
+                        Click="OnChatClick" ToolTipService.ToolTip="Chat" AutomationProperties.Name="Chat"
+                        AutomationProperties.AutomationId="nav-Chat"><FontIcon Glyph="&#xE8BD;" FontSize="16" /></Button>
+            </Grid>
 
             <!-- Workspace picker (dropdown design only). -->
             <Button x:Name="WorkspaceButton" Grid.Row="1" Margin="12,0,12,10" Style="{StaticResource SidebarPickerButtonStyle}"

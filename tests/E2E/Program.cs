@@ -73,7 +73,21 @@ internal static class Program
             await Task.Delay(TimeSpan.FromSeconds(3));   // let the dictionary and model list load
 
             Screenshot(Path.Combine(outDir, "coworker-desktop.png"));
-            CaptureHome(appWindow, outDir);
+            var initial = CaptureHome(appWindow, outDir, "home");
+            var hwnd = new IntPtr(appWindow.Properties.NativeWindowHandle.Value);
+            var original = appWindow.BoundingRectangle;
+            // Match the Mac reference at the visible border, excluding the Windows resize frame.
+            if (initial.Width >= 1120 && initial.Height >= 720)
+            {
+                if (!SetWindowPos(hwnd, IntPtr.Zero, 0, 0, original.Width + 1120 - initial.Width,
+                        original.Height + 720 - initial.Height, 0x0006))
+                    throw new InvalidOperationException("Could not resize the Home window");
+                await Task.Delay(900);
+                CaptureHome(appWindow, outDir, "reference");
+                SetWindowPos(hwnd, IntPtr.Zero, 0, 0, original.Width, original.Height, 0x0006);
+                await Task.Delay(750);
+                CaptureHome(appWindow, outDir, "restored");
+            }
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
@@ -232,20 +246,32 @@ internal static class Program
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct Bounds { public int Left, Top, Right, Bottom; }
 
-    private static void CaptureHome(Window window, string output)
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    private static System.Drawing.Rectangle CaptureHome(Window window, string output, string size)
     {
         var rect = window.BoundingRectangle;
         if (DwmGetWindowAttribute(new IntPtr(window.Properties.NativeWindowHandle.Value), 9, out var b, 16) == 0 &&
             b.Right > b.Left && b.Bottom > b.Top)
             rect = System.Drawing.Rectangle.FromLTRB(b.Left, b.Top, b.Right, b.Bottom);
-        Capture.Rectangle(rect).ToFile(Path.Combine(output, "coworker-home.png"));
+        Capture.Rectangle(rect).ToFile(Path.Combine(output, $"coworker-{size}.png"));
         Console.WriteLine($"Visible Coworker frame {rect.Width} x {rect.Height}");
-        foreach (var id in new[] { "home-refresh", "home-shortcuts", "home-history", "home-copy-0" })
+        foreach (var id in new[] { "home-refresh", "home-shortcuts", "home-history", "home-copy-0", "home-tips", "nav-Settings", "nav-Chat", "home-greeting", "home-count" })
         {
             var control = window.FindFirstDescendant(cf => cf.ByAutomationId(id));
             if (control == null || control.IsOffscreen || !rect.Contains(control.BoundingRectangle))
                 throw new InvalidOperationException($"Home layout clipped or missing {id}");
+            if (id == "home-count" && !control.Name.Contains("24 dictations"))
+                throw new InvalidOperationException("Daily count is missing");
+            if (id == "home-greeting" && rect.Width >= 1120 && rect.Width <= 1400)
+            {
+                int left = control.BoundingRectangle.Left - rect.Left - 260;
+                Console.WriteLine($"Home left inset after sidebar: {left}px");
+                if (left < 22 || left > 55) throw new InvalidOperationException("Unexpected left gap on Home");
+            }
         }
+        return rect;
     }
 
     // A localhost-only simulated challenge, regenerated on each test process.

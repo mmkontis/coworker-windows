@@ -5,6 +5,26 @@
     xmlns:local="using:Coworker">
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="DeskSurface" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="DeskCard" Color="#FAFAFA"/>
+                    <SolidColorBrush x:Key="DeskAccent" Color="#175FCC"/>
+                    <SolidColorBrush x:Key="DeskTip" Color="#966200"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="DeskSurface" Color="#1E1E1E"/>
+                    <SolidColorBrush x:Key="DeskCard" Color="#242424"/>
+                    <SolidColorBrush x:Key="DeskAccent" Color="#79AEFF"/>
+                    <SolidColorBrush x:Key="DeskTip" Color="#FFCB45"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="DeskSurface" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="DeskCard" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="DeskAccent" Color="{ThemeResource SystemColorHotlightColor}"/>
+                    <SolidColorBrush x:Key="DeskTip" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <ResourceDictionary Source="Theme/CoworkerTheme.xaml" />
