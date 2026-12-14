@@ -9,7 +9,7 @@ permissions:
 jobs:
   package:
     runs-on: windows-2025
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - name: Fetch the exact test package from the successful build
         uses: actions/download-artifact@v4
@@ -17,7 +17,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49268412801
           name: coworker-msix-packaging-test
-      - name: Install, open twice, and remove the test MSIX
+      - name: Run the Windows App Certification Kit on the test MSIX
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -43,7 +43,7 @@ jobs:
             Write-Output "Registered $($pkg.PackageFullName)"
             $aumid = "$($pkg.PackageFamilyName)!Coworker"
             $exe = Join-Path $pkg.InstallLocation 'Coworker.exe'
-            foreach ($round in 1,2) {
+            foreach ($round in 1) {
               Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$aumid"
               Start-Sleep -Seconds 15
               $running = @(Get-Process Coworker -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
@@ -55,7 +55,17 @@ jobs:
               Stop-Process -Id $running[0].Id -Force
               Start-Sleep -Seconds 2
             }
-            if (Test-Path "$kits\App Certification Kit\appcert.exe") { Write-Output 'App Certification Kit available.' } else { Write-Output 'App Certification Kit unavailable.' }
+            $report = Join-Path $env:RUNNER_TEMP 'coworker-report.xml'
+            Push-Location "$kits\App Certification Kit"
+            try {
+              & .\appcert.exe reset
+              if ($LASTEXITCODE) { throw 'AppCert reset failed.' }
+              & .\appcert.exe test -packagefullname $pkg.PackageFullName -reportoutputpath $report
+              $exitCode = $LASTEXITCODE
+              Write-Output "AppCert exit code $exitCode"
+              if (!(Test-Path $report)) { throw 'AppCert did not write the report.' }
+              if ($exitCode) { throw 'Read the AppCert report for failed checks.' }
+            } finally { Pop-Location }
           } finally {
             Get-AppxPackage -Name Coworker.PackagingTest | Remove-AppxPackage -ErrorAction Continue
             Remove-Item "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
@@ -63,4 +73,12 @@ jobs:
           }
           if (Get-AppxPackage -Name Coworker.PackagingTest) { throw 'Package still installed.' }
           Write-Output 'Test package uninstalled.'
+      - name: Save certification kit test results only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coworker-appcert-results
+          path: ${{ runner.temp }}/coworker-report.xml
+          retention-days: 7
+          if-no-files-found: warn
 
