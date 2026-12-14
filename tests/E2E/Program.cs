@@ -339,21 +339,33 @@ internal static class Program
         await Find("transcribe-record");
         (await Find("cancel-meeting")).Click();
         (await Find("new-meeting")).Click();
-        await Open("meeting-record","meeting-recording");
+        (await Find("meeting-system")).Click();
+        (await Find("meeting-record")).Click();
+        await Find("meeting-stop");
+        if (!(await Find("meeting-status")).Name.Contains("Recording microphone"))
+            throw new InvalidOperationException("Microphone-only selection was ignored");
         (await Find("nav-History")).Click();
         await Find("history-summary");
         (await Find("meeting-stop")).Click();
         (await Find("meeting-discard")).Click();
         (await Find("nav-Meetings")).Click();
         (await Find("new-meeting")).Click();
-        (await Find("meeting-record")).Click();
+        await Open("meeting-record","meeting-recording");
         await Find("meeting-stop");
+        if (!(await Find("meeting-status")).Name.Contains("system audio"))
+            throw new InvalidOperationException("Missing stereo capture indicator");
         await Task.Delay(600);
         Speaker.Play(Path.Combine(clips, "office-at-noon.wav"));
         await Task.Delay(550);
         await Open("meeting-stop","meeting-review");
         if (server.RecordingRequests != 0 || server.Takes.Count != 0)
             throw new InvalidOperationException("Stopping or discarding unexpectedly uploaded audio");
+        await Find("meeting-save");
+        (await Find("account-menu")).Click();
+        (await Find("Log Out", true)).Click();
+        await Task.Delay(450);
+        await Find("meeting-save");
+        Console.WriteLine("Sign-out blocked for unsaved meeting");
         (await Find("meeting-save")).Click();
         await Task.Delay(750);
         var retry = await Find("meeting-save");

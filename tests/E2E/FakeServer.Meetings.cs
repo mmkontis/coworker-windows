@@ -34,7 +34,7 @@ internal sealed partial class FakeServer
                 next_steps = new[] { new { task = "Book the room", owner = "Sam" } } }
         };
         if (SavedMeeting != null)
-            rows.Insert(0, new { id = SavedMeeting, title = "In-person meeting", status = "done", source = "device",
+            rows.Insert(0, new { id = SavedMeeting, title = "Recorded meeting", status = "done", source = "device",
                 created_at = DateTimeOffset.UtcNow, summary = "Meet at the office at noon.", transcript = "Office at noon." });
         if (request.HttpMethod == "GET")
         {
@@ -54,9 +54,26 @@ internal sealed partial class FakeServer
             stream.Position = 0;
             using var reader = new WaveFileReader(stream);
             var pcm = new byte[(int)reader.Length];
-            if (reader.WaveFormat.SampleRate != 16000 || reader.WaveFormat.Channels != 1 ||
-                reader.Read(pcm, 0, pcm.Length) != pcm.Length || pcm.Length < 32000 || Speaker.Rms(pcm) < 0.001)
-                throw new InvalidOperationException("Missing meeting audio");
+            if (reader.WaveFormat.SampleRate != 16000 || reader.WaveFormat.Channels != 2 || reader.WaveFormat.BitsPerSample != 16 ||
+                reader.Read(pcm, 0, pcm.Length) != pcm.Length || pcm.Length < 64000)
+                throw new InvalidOperationException("Expected 16 kHz stereo meeting audio");
+            // VB-CABLE routes the same playback through the default microphone and loopback.
+            var mic = new byte[pcm.Length / 2];
+            var system = new byte[pcm.Length / 2];
+            for (int i = 0; i < pcm.Length; i += 4)
+            {
+                Buffer.BlockCopy(pcm, i, mic, i / 2, 2);
+                Buffer.BlockCopy(pcm, i + 2, system, i / 2, 2);
+            }
+            double left = Speaker.Rms(mic), right = Speaker.Rms(system);
+            Write($"Meeting mic RMS {left:F5}, system RMS {right:F5}, {reader.TotalTime.TotalSeconds:F2} seconds");
+            if (left < 0.001 || right < 0.001 || mic.SequenceEqual(system))
+                throw new InvalidOperationException("One meeting channel is silent or duplicated");
+            if (Environment.GetEnvironmentVariable("E2E_OUT") is { Length: > 0 } output)
+            {
+                Speaker.SavePcm16k(mic, Path.Combine(output, "meeting-mic.wav"));
+                Speaker.SavePcm16k(system, Path.Combine(output, "meeting-playback.wav"));
+            }
             // Require one retry. The same still-readable WAV and meeting id must reach storage again.
             MeetingAudioReceived = ++_puts == 2;
             await Json(context, MeetingAudioReceived ? 200 : 503, new { });
@@ -81,7 +98,7 @@ internal sealed partial class FakeServer
                 headers = new Dictionary<string,string> { ["Content-Type"] = "audio/wav" } } } });
         }
         else if (_recording != null && path == CoworkerApiV1.MeetingsUploaded(_recording) &&
-                 MeetingAudioReceived && body?["duration_seconds"]?.GetValue<double>() > 1 && body?["channels"] == null)
+                 MeetingAudioReceived && body?["duration_seconds"]?.GetValue<double>() > 1 && body?["channels"]?.GetValue<string>() == "me_others")
         {
             SavedMeeting = _recording;
             await Json(context, 200, new { meeting = new { id = SavedMeeting, status = "processing" } });

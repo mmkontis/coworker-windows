@@ -35,7 +35,7 @@ public partial class ApiService
         { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(30) };
 
     internal async Task<Meeting> SaveRecording(string id, string owner, string title, DateTimeOffset start,
-        DateTimeOffset end, Stream wav, double seconds, CancellationToken ct)
+        DateTimeOffset end, Stream wav, double seconds, bool stereo, CancellationToken ct)
     {
         void CheckOwner()
         {
@@ -46,7 +46,7 @@ public partial class ApiService
         // Keep the original UUID on retry, including when the final response was lost.
         var existing = await PostMeeting(CoworkerApiV1.MeetingsRecordingsCreate, new
         {
-            id, title, started_at = start, platform = "other", app_name = "Windows microphone",
+            id, title, started_at = start, platform = "other", app_name = stereo ? "Windows microphone and system audio" : "Windows microphone",
             model = AppSettings.DefaultTranscriptionModel
         }, ct);
         if (existing.Id != id) throw ApiException.InvalidResponse();
@@ -74,7 +74,7 @@ public partial class ApiService
         CheckOwner();
         return await PostMeeting(CoworkerApiV1.MeetingsUploaded(id), new
         {
-            audio, ended_at = end, end_reason = "stopped", duration_seconds = seconds
+            audio, channels = stereo ? "me_others" : null, ended_at = end, end_reason = "stopped", duration_seconds = seconds
         }, ct);
     }
 }
