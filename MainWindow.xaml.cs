@@ -56,6 +56,8 @@ public sealed partial class MainWindow : Window
         ClipboardService.Shared.StartMonitoring();
         SetupGlobalHotkeys();
         TranscribeState.Start();
+        MeetingRecording.Shared.Changed += UpdateRecordingBar;
+        MeetingRecording.Shared.Saved += _ => NavigationService.Shared.Navigate(AppTab.Meetings, force: true);
         UpdateService.Shared.StartPeriodicChecks();
         SessionService.Shared.Start();
         RealtimeService.Shared.Start();
@@ -75,6 +77,29 @@ public sealed partial class MainWindow : Window
             WindowService.Shared.Show();
             NavigationService.Shared.Navigate(AppTab.History);
         };
+    }
+
+    private void UpdateRecordingBar()
+    {
+        var state = MeetingRecording.Shared.State;
+        bool active = state == MeetingRecording.Phase.Recording;
+        bool ready = state == MeetingRecording.Phase.Ready;
+        RecordingBar.Visibility = state == MeetingRecording.Phase.Idle ? Visibility.Collapsed : Visibility.Visible;
+        RecordingStatus.Text = MeetingRecording.Shared.Message;
+        RecordingDot.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        Discard.Visibility = ready || state == MeetingRecording.Phase.Failed ? Visibility.Visible : Visibility.Collapsed;
+        RecordAction.Visibility = active || ready ? Visibility.Visible : Visibility.Collapsed;
+        RecordAction.Content = active ? "Stop recording" : "Save meeting";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(RecordAction,
+            active ? "meeting-stop" : "meeting-save");
+    }
+
+    private void DiscardRecording(object sender, RoutedEventArgs e) => MeetingRecording.Shared.Discard();
+
+    private async void OnRecordingAction(object sender, RoutedEventArgs e)
+    {
+        if (MeetingRecording.Shared.State == MeetingRecording.Phase.Recording) MeetingRecording.Shared.Stop();
+        else await MeetingRecording.Shared.SaveAsync();
     }
 
     // MARK: - Shell state

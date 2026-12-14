@@ -15,7 +15,6 @@ internal static class SidebarIcons
 
     public static IconElement For(AppTab tab) => tab switch
     {
-        AppTab.Transcribe => Waveform(),
         AppTab.Workflows => Branch(),
         _ => new FontIcon { Glyph = AppTabs.Get(tab).Glyph, FontSize = Size },
     };

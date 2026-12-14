@@ -88,7 +88,7 @@ internal static class Program
                 await Task.Delay(750);
                 CaptureHome(appWindow, outDir, "restored");
             }
-            await WalkPages(appWindow, outDir, server);
+            await WalkPages(appWindow, outDir, server, clips);
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
@@ -261,7 +261,7 @@ internal static class Program
         return rect;
     }
 
-    private static async Task WalkPages(Window window, string output, FakeServer server)
+    private static async Task WalkPages(Window window, string output, FakeServer server, string clips)
     {
         async Task<AutomationElement> Find(string id, bool byName = false)
         {
@@ -318,7 +318,53 @@ internal static class Program
         if (!(await Find("daily-readout")).Name.Contains("490 words"))
             throw new InvalidOperationException("Analytics did not open on the day chosen on Home");
         await Open("nav-History","history");
-        await Open("nav-Transcribe","record");
+        if (window.FindFirstDescendant(cf => cf.ByAutomationId("nav-Transcribe")) != null)
+            throw new InvalidOperationException("Record is still a separate destination");
+        await Open("nav-Meetings","meetings");
+        await Open("weekly","meeting-detail");
+        if (!(await Find("meeting-transcript")).Name.Contains("send the plan")) throw new InvalidOperationException("Missing meeting transcript");
+        await Open("meetings-back","meetings-return");
+        (await Find("meetings-search")).Click();
+        (await Find("meeting-query")).Click();
+        Keyboard.Type("weekly");
+        await Task.Delay(500);
+        await Find("weekly");
+        if (window.FindFirstDescendant(cf => cf.ByAutomationId("planning")) != null)
+            throw new InvalidOperationException("Meeting search did not filter the list");
+        SaveScreen(window, output, "meeting-search");
+        (await Find("meetings-search")).Click();
+        await Find("planning");
+        await Open("new-meeting","new-meeting");
+        await Open("quick-dictation","quick-dictation");
+        await Find("transcribe-record");
+        (await Find("cancel-meeting")).Click();
+        (await Find("new-meeting")).Click();
+        await Open("meeting-record","meeting-recording");
+        (await Find("nav-History")).Click();
+        await Find("history-summary");
+        (await Find("meeting-stop")).Click();
+        (await Find("meeting-discard")).Click();
+        (await Find("nav-Meetings")).Click();
+        (await Find("new-meeting")).Click();
+        (await Find("meeting-record")).Click();
+        await Find("meeting-stop");
+        await Task.Delay(600);
+        Speaker.Play(Path.Combine(clips, "office-at-noon.wav"));
+        await Task.Delay(550);
+        await Open("meeting-stop","meeting-review");
+        if (server.RecordingRequests != 0 || server.Takes.Count != 0)
+            throw new InvalidOperationException("Stopping or discarding unexpectedly uploaded audio");
+        (await Find("meeting-save")).Click();
+        await Task.Delay(750);
+        var retry = await Find("meeting-save");
+        if (server.RecordingRequests != 1 || server.SavedMeeting != null) throw new InvalidOperationException("Expected a failed PUT");
+        retry.Click();
+        for (int i = 0; i < 50 && server.SavedMeeting == null; i++) await Task.Delay(150);
+        if (server.SavedMeeting == null || !server.MeetingAudioReceived || server.RecordingRequests != 2 || server.Takes.Count != 0)
+            throw new InvalidOperationException("Retry must save one meeting with real audio and no dictation");
+        await Open(server.SavedMeeting, "meeting-saved");
+        if ((await Find("meeting-transcript")).Name != "Office at noon.") throw new InvalidOperationException("Saved meeting did not reopen");
+        Console.WriteLine("Passed meeting capture, navigation, discard, retry and saved transcript");
         await Open("nav-Playbooks","playbooks");
         await Open("new-playbook","playbook-editor");
         await Open("cancel-playbook","playbooks-closed");

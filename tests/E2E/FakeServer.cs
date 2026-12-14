@@ -16,7 +16,7 @@ namespace Coworker.E2E;
 /// 400 "Missing device_id or message" without them, else `data: {"delta"}` events and `{"done": true}`. Anything
 /// else gets a 404 and is logged.
 /// </summary>
-internal sealed class FakeServer : IDisposable
+internal sealed partial class FakeServer : IDisposable
 {
     public const string Email = "e2e@humanlike.co";
     public const string UserId = "e2e-user";
@@ -109,6 +109,11 @@ internal sealed class FakeServer : IDisposable
             if (request.IsWebSocketRequest && path == CoworkerApiV1.TranscribeStream)
             {
                 await Socket(context);
+                return;
+            }
+            if (path.StartsWith(CoworkerApiV1.MeetingsList, StringComparison.Ordinal) || path == "/meeting-audio")
+            {
+                await HandleMeetings(context, path);
                 return;
             }
             switch (request.HttpMethod, path)

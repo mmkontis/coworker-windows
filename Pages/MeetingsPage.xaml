@@ -1,0 +1,150 @@
+<Page
+    x:Class="Coworker.Pages.MeetingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Page.Resources>
+    <Grid>
+        <ContentControl x:Name="ListViewHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <StackPanel Spacing="12" Padding="24,14,24,16">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Meetings" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" CornerRadius="8" Padding="8" Click="ToggleSearch"
+                            AutomationProperties.Name="Search meetings" AutomationProperties.AutomationId="meetings-search" ToolTipService.ToolTip="Search">
+                        <FontIcon Glyph="&#xE721;" FontSize="14"/>
+                    </Button>
+                    <Button Grid.Column="2" CornerRadius="8" Padding="8" Click="Refresh"
+                            AutomationProperties.Name="Refresh meetings" AutomationProperties.AutomationId="meetings-refresh" ToolTipService.ToolTip="Refresh">
+                        <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                    </Button>
+                    <Button Grid.Column="3" x:Name="NewButton" CornerRadius="8" Padding="14,6" Click="ShowNew" Style="{StaticResource AccentButtonStyle}"
+                            AutomationProperties.AutomationId="new-meeting" Background="{StaticResource CwAccentBrush}" Foreground="White">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE710;" FontSize="13" Foreground="White"/>
+                            <TextBlock Text="New meeting" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <TextBox x:Name="SearchBox" Visibility="Collapsed" CornerRadius="8" PlaceholderText="Search meetings"
+                         AutomationProperties.AutomationId="meeting-query" TextChanged="OnSearch"/>
+                <TextBlock x:Name="Notice" Visibility="Collapsed" Style="{StaticResource Hint}" AutomationProperties.AutomationId="meeting-notice"/>
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ItemsRepeater x:Name="Cards" Margin="24,0,24,28">
+                    <ItemsRepeater.Layout><StackLayout Spacing="10"/></ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate>
+                            <Button CornerRadius="14" Padding="16,14" BorderThickness="1" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch" Background="{ThemeResource DeskSurface}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Click="OpenMeeting"
+                                    AutomationProperties.AutomationId="{Binding Id}" AutomationProperties.Name="{Binding Name}">
+                                <StackPanel Spacing="7">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Caption}" Style="{StaticResource Hint}"/>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{Binding ClockVisibility}"/>
+                                            <Ellipse Width="9" Height="9" Fill="#E04646" Visibility="{Binding LiveVisibility}"/>
+                                            <TextBlock Text="{Binding Badge}" Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Preview}" FontSize="14" Visibility="{Binding SummaryVisibility}"
+                                               MaxLines="3" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding StepVisibility}">
+                                        <FontIcon Glyph="&#xE8FD;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock Text="{Binding Actions}" Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
+            <StackPanel x:Name="Empty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed" Spacing="12">
+                <FontIcon Glyph="&#xE716;" FontSize="42" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="No meetings yet" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <TextBlock Text="Start a new meeting to record your microphone or send a notetaker." Style="{StaticResource Hint}" TextAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+        </ContentControl>
+        <ScrollViewer x:Name="Details" Visibility="Collapsed">
+            <StackPanel Spacing="15" Padding="24,14,24,30">
+                <Grid>
+                    <Button CornerRadius="8" Click="Back" AutomationProperties.AutomationId="meetings-back">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;" FontSize="13"/><TextBlock Text="Meetings"/></StackPanel>
+                    </Button>
+                    <Button x:Name="StopBot" Content="Stop notetaker" HorizontalAlignment="Right" CornerRadius="8" Click="OnStopBot" Visibility="Collapsed"/>
+                </Grid>
+                <TextBlock x:Name="DetailName" FontSize="24" FontWeight="Bold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="DetailStatus" Style="{StaticResource Hint}"/>
+                <TextBlock x:Name="Notes" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                <TextBlock x:Name="Points" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                <TextBlock x:Name="NextSteps" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                <Grid x:Name="TranscriptHeader">
+                    <TextBlock Text="Transcript" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button Content="Copy" CornerRadius="8" HorizontalAlignment="Right" Click="CopyTranscript" AutomationProperties.AutomationId="meeting-copy"/>
+                </Grid>
+                <TextBlock x:Name="Transcript" AutomationProperties.AutomationId="meeting-transcript"
+                           TextWrapping="Wrap" IsTextSelectionEnabled="True" LineHeight="24"/>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid x:Name="Overlay" Background="#80000000" Visibility="Collapsed" KeyDown="OnOverlayKeyDown">
+            <Border MaxWidth="500" Margin="20" CornerRadius="18" Padding="24" VerticalAlignment="Center"
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="14">
+                        <Grid>
+                            <TextBlock x:Name="NewTitle" Text="New meeting" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <Button x:Name="CloseButton" CornerRadius="16" HorizontalAlignment="Right" Click="CloseNew"
+                                    AutomationProperties.Name="Close" AutomationProperties.AutomationId="cancel-meeting">
+                                <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                            </Button>
+                        </Grid>
+                        <ContentControl x:Name="Options" HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Record on this PC" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBox x:Name="TitleBox" PlaceholderText="Meeting title (optional)" CornerRadius="8" MaxLength="150" AutomationProperties.AutomationId="meeting-title"/>
+                            <TextBlock Text="Uses the default microphone only. Ask everyone before recording. Save to upload the audio for notes and a transcript." Style="{StaticResource Hint}"/>
+                            <Button Click="StartRecording" CornerRadius="8" Style="{StaticResource AccentButtonStyle}" Background="{StaticResource CwAccentBrush}"
+                                    HorizontalAlignment="Stretch" Padding="12,9" AutomationProperties.AutomationId="meeting-record">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE720;" FontSize="15" Foreground="White"/>
+                                    <TextBlock Text="Start recording" FontWeight="SemiBold" Foreground="White"/>
+                                </StackPanel>
+                            </Button>
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,5"/>
+                            <TextBlock Text="Invite the notetaker" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBox x:Name="LinkBox" CornerRadius="8" PlaceholderText="Paste the meeting link" TextChanged="LinkChanged" AutomationProperties.AutomationId="meeting-link"/>
+                            <TextBlock Text="The notetaker joins your Google Meet, Zoom, Teams or Webex call and writes the notes." Style="{StaticResource Hint}"/>
+                            <Button x:Name="SendButton" HorizontalAlignment="Stretch" CornerRadius="8" Content="Send notetaker" IsEnabled="False" Click="Send" AutomationProperties.AutomationId="meeting-send"/>
+                            <Button Content="Quick dictation" Style="{StaticResource PopoverRowButtonStyle}" Foreground="{ThemeResource DeskAccent}"
+                                    HorizontalAlignment="Center" Click="OpenQuick" AutomationProperties.AutomationId="quick-dictation"/>
+                        </StackPanel>
+                        </ContentControl>
+                        <StackPanel x:Name="Quick" Visibility="Collapsed" Spacing="12">
+                            <TextBlock Text="Dictate a short note. You can find it in History." Style="{StaticResource Hint}"/>
+                            <Button x:Name="DictateButton" Style="{StaticResource AccentButtonStyle}" CornerRadius="8" HorizontalAlignment="Stretch"
+                                    Click="ToggleDictation" AutomationProperties.AutomationId="transcribe-record"/>
+                            <TextBlock x:Name="DictationStatus" Style="{StaticResource Hint}"/>
+                            <TextBlock x:Name="Latest" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                            <Button x:Name="CopyLatest" Content="Copy" Click="CopyNote" AutomationProperties.AutomationId="transcribe-copy"/>
+                        </StackPanel>
+                        <TextBlock x:Name="Error" Visibility="Collapsed" Style="{StaticResource Hint}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>
