@@ -63,6 +63,8 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
 
     /// The dictation shortcut was released (UI thread).
     public event Action? DictationKeyUp;
+    public event Action? KeepDraftPressed;
+    private ShortcutModifiers _draftModifier;
 
     /// Escape was pressed while a take is in flight (UI thread).
     public event Action? CancelPressed;
@@ -243,6 +245,8 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
             dictation = HotkeyShortcut.TryParse(AppSettings.DefaultDictationShortcut, out parsed) ? parsed : HotkeyShortcut.None;
             DebugLog.Write($"Dictation shortcut '{settings.DictationShortcut}' can't be used; using {dictation}");
         }
+        _draftModifier = !dictation.Modifiers.HasFlag(ShortcutModifiers.Alt) ? ShortcutModifiers.Alt :
+            !dictation.Modifiers.HasFlag(ShortcutModifiers.Shift) ? ShortcutModifiers.Shift : ShortcutModifiers.None;
         _machine.Configure(dictation);
 
         // The chat shortcut: off when it can't be used or would collide with dictation's.
@@ -345,6 +349,9 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
                 // test's own key presses pass here, and only when it runs the app with COWORKER_E2E=1.
                 if (injected && EndToEndTestMode.IsTestKey(Marshal.ReadIntPtr(lParam, 16))) injected = false;
 
+                if (isDown && !injected && _draftModifier != ShortcutModifiers.None &&
+                    HotkeyShortcut.ModifierOf(vk) == _draftModifier)
+                    UiThread.Post(() => KeepDraftPressed?.Invoke());
                 var swallowDictation = _machine.OnKey(vk, isDown, injected);
                 var swallowChat = _chatMachine.OnKey(vk, isDown, injected);
                 var swallowTranslate = _translateMachine.OnKey(vk, isDown, injected);

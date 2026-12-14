@@ -14,8 +14,8 @@ public sealed class WindowService
     public static WindowService Shared { get; } = new();
 
     // Mac contentRect / contentMinSize, in DIP.
-    private const int DefaultWidth = 1280;
-    private const int DefaultHeight = 800;
+    private const int DefaultWidth = 1392;
+    private const int DefaultHeight = 850;
     private const int MinWidth = 1040;
     private const int MinHeight = 680;
 
@@ -46,7 +46,10 @@ public sealed class WindowService
         window.SetTitleBar(titleBar);
 
         var preference = NativeMethods.DWMWCP_ROUND;
-        NativeMethods.DwmSetWindowAttribute(Hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        // The compositor owns the outer frame. A manual window region disables native
+        // rounding and interferes with sizing. Windows intentionally skips rounding on VMs.
+        int cornerStatus = NativeMethods.DwmSetWindowAttribute(Hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        DebugLog.Write($"Window corner request HRESULT: 0x{cornerStatus:X8}");
 
         // Closing hides the window to the tray (no taskbar button, like the Mac's red button) instead
         // of exiting, unless we are quitting or the session is ending (cancelling Closing would

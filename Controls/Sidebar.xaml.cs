@@ -375,8 +375,9 @@ public sealed partial class Sidebar : UserControl
         var email = Email;
         if (string.IsNullOrEmpty(email)) return;   // signed out: the window shows the sign-in screen instead
 
-        AvatarInitial.Text = email[..1].ToUpperInvariant();
         UserName.Text = AppSettings.Instance.UserFullName is { Length: > 0 } name ? name : SidebarModel.DisplayName(email);
+        var initial = UserName.Text.Trim();
+        AvatarInitial.Text = (initial.Length == 0 ? email : initial)[..1].ToUpperInvariant();
         ShowAvatarPhoto(AppSettings.Instance.UserPhotoUrl);
         // The Mac lists the internal tabs behind "More" only for one account.
         Rebuild();
@@ -413,6 +414,8 @@ public sealed partial class Sidebar : UserControl
         DebugLog.Write($"Avatar photo could not be loaded ({e.ErrorMessage})");
         AvatarPhoto.Visibility = Visibility.Collapsed;
     }
+
+    private void OnChatClick(object sender, RoutedEventArgs e) => NavigationService.Shared.Navigate(AppTab.Chat);
 
     private void OnUserClick(object sender, RoutedEventArgs e)
     {

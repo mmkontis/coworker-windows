@@ -28,7 +28,7 @@ public static class MicrophonePermission
         // LetAppsAccessMicrophone: 1 = force allow, 2 = force deny.
         if (ReadPolicy() == 2) return MicrophoneAccess.Restricted;
         if (IsDenied(Registry.LocalMachine, ConsentStore)) return MicrophoneAccess.Restricted;
-        if (IsDenied(Registry.CurrentUser, ConsentStore) || IsDenied(Registry.CurrentUser, ConsentStore + @"\NonPackaged"))
+        if (!Coworker.Services.MicrophoneConsent.IsAllowed())
             return MicrophoneAccess.Denied;
 
         try

@@ -36,6 +36,10 @@ defaults:
 
 jobs:
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        appearance: [light, dark]
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -53,6 +57,23 @@ jobs:
       # "CABLE Input" (a speaker) is wired to "CABLE Output" (the only microphone on the machine).
       - name: Virtual microphone (VB-CABLE)
         uses: AlekseyMartynov/action-vbcable-win@6ec0facd8780f0f463d7dc2fcfd630e06eb1fc0b
+
+      - name: Request a Full HD test desktop
+        shell: powershell
+        run: |
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) {
+            try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop }
+            catch { Write-Warning 'Keeping the highest display mode available to the runner.' }
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          Write-Host ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.ToString())
+
+      - name: Choose the Windows app appearance on this temporary runner
+        run: |
+          $path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+          if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+          $light = [int]('${{ matrix.appearance }}' -eq 'light')
+          New-ItemProperty -Path $path -Name AppsUseLightTheme -Value $light -PropertyType DWord -Force | Out-Null
 
       - name: Screen recorder (ffmpeg)
         run: |
@@ -80,7 +101,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: coworker-windows-e2e-${{ github.run_number }}
+          name: coworker-windows-e2e-${{ github.run_number }}-${{ matrix.appearance }}
           path: ${{ env.E2E_OUT }}
           retention-days: 14
           if-no-files-found: warn

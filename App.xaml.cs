@@ -41,7 +41,8 @@ public partial class App : Application
         UiThread.Initialize();
 
         var commandLine = Environment.GetCommandLineArgs();
-        var link = commandLine.FirstOrDefault(IsDeepLink);
+        var activation = PackageIdentity.Activation();
+        var link = activation.Link is { } uri && IsDeepLink(uri) ? uri : commandLine.FirstOrDefault(IsDeepLink);
 
         _mutex = new System.Threading.Mutex(true, "CoworkerWindowsApp" + InstanceSuffix, out bool isNew);
         if (link != null) DebugLog.Write($"Launched with a link (first instance: {isNew})");
@@ -54,14 +55,18 @@ public partial class App : Application
             return;
         }
 
-        EnsureProtocolHandler(ApiConstants.CoworkerCallbackScheme);
-        EnsureProtocolHandler(ApiConstants.CoworkerAlternateScheme);
-        StartupService.Apply();
+        // The MSIX manifest owns protocol handlers and the user's startup task.
+        if (!PackageIdentity.IsPackaged)
+        {
+            EnsureProtocolHandler(ApiConstants.CoworkerCallbackScheme);
+            EnsureProtocolHandler(ApiConstants.CoworkerAlternateScheme);
+            StartupService.Apply();
+        }
 
         ThemeService.Shared.Initialize();
         MainWindow = new MainWindow();
         // A launch at sign-in starts quietly in the tray (the window opens from the icon).
-        if (!commandLine.Contains(StartupService.BackgroundArgument)) MainWindow.Activate();
+        if (!activation.AtLogin && !commandLine.Contains(StartupService.BackgroundArgument)) MainWindow.Activate();
 
         if (link != null) _ = DeepLinkService.HandleAsync(link);
 
@@ -83,6 +88,7 @@ public partial class App : Application
 
     public static void Quit()
     {
+        if (!IsSessionEnding && MeetingRecording.Shared.ProtectOpenMeeting()) return;
         PrepareToQuit();
         Current.Exit();
     }
@@ -91,6 +97,7 @@ public partial class App : Application
     /// for this one to let go of the single-instance mutex.
     public static void Restart()
     {
+        if (MeetingRecording.Shared.ProtectOpenMeeting()) return;
         var exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exe)) return;
 

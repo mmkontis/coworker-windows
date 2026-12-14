@@ -79,6 +79,15 @@ public sealed class SessionService
         }
     }
 
+    public async Task SignInWithEmailAsync(string email, string code)
+    {
+        var result = await ApiService.Shared.VerifyEmailAsync(email, code);
+        if (IsAuthenticated) return;
+        StoreSession(result, email);
+        Raise(SessionChange.SignedIn);
+        _ = VerifyAsync();
+    }
+
     /// Exchanges the deep-link connect token for a session and returns the connected email.
     /// Throws <see cref="ApiException"/> when the server refuses or answers with no session.
     public async Task<string> SignInWithConnectTokenAsync(string connectToken, string? emailFromLink)

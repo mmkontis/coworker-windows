@@ -13,6 +13,8 @@ public partial class AppSettings
     public string SelectedTranslationLanguage { get; set; } = "en";
     public string CustomPrompt { get; set; } = "";
     public bool PrivacyModeEnabled { get; set; } = true;
+    public string ProofreadMode { get; set; } = "off";
+    public Dictionary<string, Coworker.Paste.SendLimit> SendLimits { get; set; } = new();
     public bool DictationSoundsEnabled { get; set; } = true;
 
     /// Mac dictationPasteToLastInput: paste into the last focused text field instead of the active app.

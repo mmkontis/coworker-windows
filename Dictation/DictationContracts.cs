@@ -45,6 +45,7 @@ public enum PasteOutcome
 
     /// Not pasted (no usable field, a password field): the text is on the clipboard.
     ClipboardOnly,
+    ClipboardUnavailable,
 
     /// A take started recording before the keys went out (sending them would end it). Nothing was typed;
     /// the caller pastes the text again once that take ends.
@@ -61,12 +62,12 @@ public enum PasteOutcome
 public sealed record PasteResult(PasteOutcome Outcome, string? TargetApp, string Method, bool AutoSubmitted = false);
 
 /// Where a paste will go, decided while the text was waiting (opaque to the controller).
-public interface IPasteDestination { }
+public interface IPasteDestination { bool Draft { get; set; } }
 
 /// Puts finished text into the field the user was dictating into (Mac: DictationPasteController).
 public interface IDictationPaster
 {
-    /// The field the words would go to right now. Taken when a result has to wait behind a take being recorded.
+    /// The field the words would go to right now. Captured once at the beginning of each recording.
     IPasteDestination? CaptureDestination();
 
     /// Pastes one at a time, in call order. Never sends keys while a take is being recorded.

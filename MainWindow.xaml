@@ -6,9 +6,9 @@
     xmlns:pages="using:Coworker.Pages"
     Title="Coworker">
 
-    <Grid x:Name="RootGrid" CornerRadius="8">
+    <Grid x:Name="RootGrid" Background="{ThemeResource DeskSurface}">
         <!-- Signed in: sidebar (260) and the page frame. -->
-        <Grid x:Name="MainLayout">
+        <Grid x:Name="MainLayout" Background="{StaticResource SidebarSurfaceBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="260" />
                 <ColumnDefinition Width="*" />
@@ -16,18 +16,34 @@
 
             <controls:Sidebar x:Name="Sidebar" />
 
-            <Grid Grid.Column="1" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+            <Grid x:Name="PageHost" Grid.Column="1" Margin="0" CornerRadius="14" BorderThickness="1,0,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource DeskSurface}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="32" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Frame x:Name="ContentFrame" Grid.Row="1" />
+                <Grid x:Name="RecordingBar" Grid.Row="2" Visibility="Collapsed" ColumnSpacing="10"
+                      Padding="24,12" Background="{ThemeResource DeskCard}" BorderThickness="0,1,0,0"
+                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="RecordingDot" Width="10" Height="10" Fill="#E04646" />
+                    <TextBlock x:Name="RecordingStatus" Grid.Column="1" VerticalAlignment="Center"
+                               TextWrapping="Wrap" AutomationProperties.AutomationId="meeting-status"/>
+                    <Button x:Name="Discard" Grid.Column="2" Content="Discard" CornerRadius="8"
+                            AutomationProperties.AutomationId="meeting-discard" Click="DiscardRecording"/>
+                    <Button x:Name="RecordAction" Grid.Column="3" Style="{StaticResource AccentButtonStyle}"
+                            CornerRadius="8" Click="OnRecordingAction"/>
+                </Grid>
+                <Frame x:Name="ContentFrame" Grid.Row="1" HorizontalContentAlignment="Stretch"
+                       VerticalContentAlignment="Stretch" HorizontalAlignment="Stretch" />
             </Grid>
         </Grid>
 
-        <!-- Window drag strip (also the space of the caption buttons); the sidebar's own top padding
-             keeps it free of controls. -->
-        <Border x:Name="TitleBarDragRegion" Height="32" VerticalAlignment="Top" Background="Transparent" />
+        <!-- Only the content column is draggable. Keep the raised sidebar Chat button clickable. -->
+        <Border x:Name="TitleBarDragRegion" Margin="260,0,0,0" Height="32" VerticalAlignment="Top" Background="Transparent" />
 
         <!-- Signed out, and first run: these replace the whole window (Mac AppView). -->
         <pages:LoginPage x:Name="LoginPage" Visibility="Collapsed" />

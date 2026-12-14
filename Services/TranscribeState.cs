@@ -2,7 +2,7 @@ using Coworker.Dictation;
 
 namespace Coworker.Services;
 
-/// What the Record page shows that outlives the page: the latest transcription and what the app says
+/// What the quick dictation panel shows that outlives the page: the latest transcription and what the app says
 /// about dictation right now (Mac: transcriptionText and permissionStatusMessage of the view model).
 /// Fed by <see cref="DictationController"/>.
 public static class TranscribeState
@@ -19,6 +19,12 @@ public static class TranscribeState
     /// result handlers are added, so a transcript that a voice command consumes still shows here.
     public static void Start()
     {
+        SessionService.Shared.SessionChanged += change =>
+        {
+            if (change is not (SessionChange.SignedOut or SessionChange.Invalidated)) return;
+            LatestText = StatusMessage = "";
+            Changed?.Invoke();
+        };
         var dictation = DictationController.Shared;
         dictation.AddResultHandler(new LatestTextHandler());
         dictation.StatusChanged += status =>

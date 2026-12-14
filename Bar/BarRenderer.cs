@@ -28,7 +28,7 @@ internal enum BarMode
 /// <param name="Time">Milliseconds on a free-running clock, for the shimmer.</param>
 /// <param name="TranslateTo">A Translate shortcut take: the target language code shown after the meter ("→ EN").</param>
 internal readonly record struct BarFrame(BarMode Mode, double Level, IReadOnlyList<double> BarHeights, double SpinnerDegrees,
-    bool Chat = false, double Enter = 1, long Time = 0, string? TranslateTo = null);
+    bool Chat = false, double Enter = 1, long Time = 0, string? TranslateTo = null, bool Draft = false);
 
 /// <summary>
 /// Draws the floating bar (Mac: IdleRecordingView, ActiveRecordingView and TranscribingView in
@@ -134,7 +134,7 @@ internal static class BarRenderer
             heights[i] = MathF.Max(restHeight, (float)frame.BarHeights[i] * layout.Scale);
 
         // A Translate shortcut take: "→ EN" after the meter (Mac: ActiveRecordingView).
-        var label = frame.TranslateTo is { Length: > 0 } to ? $"→ {to}" : null;
+        var label = frame.Draft ? "Draft" : frame.TranslateTo is { Length: > 0 } to ? $"→ {to}" : null;
         using var labelFont = label == null ? null : new SKFont(SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold), layout.Dip(LabelSize));
         var labelWidth = label == null || labelFont == null ? 0 : layout.Px(BarsToLabel) + (int)MathF.Ceiling(labelFont.MeasureText(label));
 

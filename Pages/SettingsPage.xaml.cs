@@ -4,6 +4,7 @@ using Coworker.Helpers;
 using Coworker.Models;
 using Coworker.Services;
 using Coworker.Settings;
+using Coworker.Paste;
 using MicrophonePermission = Coworker.Settings.MicrophonePermission;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -14,7 +15,7 @@ using Windows.UI;
 
 namespace Coworker.Pages;
 
-/// Settings, in the section order and copy of the Mac SettingsPageView. Every control edits a real
+/// Settings, arranged in categories like the Mac SettingsPageView. Every control edits a real
 /// AppSettings value through <see cref="SettingsViewModel"/>.
 public sealed partial class SettingsPage : Page
 {
@@ -34,10 +35,21 @@ public sealed partial class SettingsPage : Page
         SettingsResources.EnsureLoaded();
         InitializeComponent();
 
+        string[] proofreadModes = { "off", "auto", "clean", "enhanced" };
+        ProofreadChoice.ItemsSource = new[] { "Off", "Auto", "Clean", "Enhanced" };
+        ProofreadChoice.SelectedIndex = Math.Max(0, Array.IndexOf(proofreadModes, AppSettings.Instance.ProofreadMode));
+        ProofreadChoice.SelectionChanged += (_, _) =>
+        {
+            if (ProofreadChoice.SelectedIndex < 0) return;
+            AppSettings.Instance.ProofreadMode = proofreadModes[ProofreadChoice.SelectedIndex];
+            AppSettings.Instance.Save();
+        };
         TranslateToCombo.ItemsSource = LanguageLists.Translation;
         MaxItemsCombo.ItemsSource = MaxItemOptions;
         BuildAudioQualityOptions();
-        VersionText.Text = VersionString();
+        VersionText.Text = RailVersion.Text = VersionString();
+        BuildCategories();
+        if (PackageIdentity.IsPackaged) CheckForUpdatesButton.Visibility = Visibility.Collapsed;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -45,6 +57,71 @@ public sealed partial class SettingsPage : Page
     }
 
     public SettingsViewModel ViewModel { get; } = new();
+
+    private string _category = "shortcuts";
+
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (e.Parameter is string sectionId && Categories.Children.OfType<Button>().Any(b => Equals(b.Tag,sectionId))) _category = sectionId;
+    }
+
+    private void BackToApp(object sender, RoutedEventArgs e) =>
+        NavigationService.Shared.Navigate(NavigationService.Shared.BeforeSettings);
+
+    private void BuildCategories()
+    {
+        foreach (var (sectionId, title, glyph) in new[]
+        {
+            ("shortcuts", "Shortcuts", "\uE765"),
+            ("language", "Language & translation", "\uE774"),
+            ("paste", "Paste & Auto-Enter", "\uE77F"),
+            ("permissions", "Permissions", "\uE72E"),
+            ("general", "General", "\uE713"),
+            ("audio", "Audio quality", "\uE720"),
+            ("about", "About & diagnostics", "\uE946")
+        })
+        {
+            var line = new Grid { ColumnSpacing = 13 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+            line.Children.Add(new FontIcon { Glyph=glyph, FontSize=16 });
+            var label = new TextBlock { Text=title, TextTrimming=TextTrimming.CharacterEllipsis, VerticalAlignment=VerticalAlignment.Center };
+            Grid.SetColumn(label,1);
+            line.Children.Add(label);
+            var marker = new Border { Width=3, Height=16, CornerRadius=new CornerRadius(2), Background=(Brush)Application.Current.Resources["DeskAccent"] };
+            Grid.SetColumn(marker,2);
+            line.Children.Add(marker);
+            var button = new Button { Content=line, Tag=sectionId, CornerRadius=new CornerRadius(10), BorderThickness=new Thickness(0),
+                HorizontalAlignment=HorizontalAlignment.Stretch, HorizontalContentAlignment=HorizontalAlignment.Stretch,
+                Padding=new Thickness(14,10,10,10) };
+            AutomationProperties.SetAutomationId(button,"settings-" + sectionId);
+            AutomationProperties.SetName(button,title);
+            button.Click += (_,_) => SelectCategory(sectionId);
+            Categories.Children.Add(button);
+        }
+    }
+
+    private void SelectCategory(string sectionId)
+    {
+        _category = sectionId;
+        foreach (var button in Categories.Children.OfType<Button>())
+        {
+            bool active = Equals(button.Tag, sectionId);
+            if (active) CategoryTitle.Text = AutomationProperties.GetName(button);
+            button.Background = active ? (Brush)Application.Current.Resources["SidebarSelectedFill"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            button.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            ((Grid)button.Content).Children[2].Opacity = active ? 1 : 0;
+            AutomationProperties.SetItemStatus(button, active ? "Selected" : "");
+        }
+        foreach (var section in Sections.Children.OfType<SettingsSection>())
+        {
+            bool supported = section != ToolsSection || SettingsPageHooks.CaptureScreenContext != null;
+            section.Visibility = supported && Equals(section.Tag, sectionId) ? Visibility.Visible : Visibility.Collapsed;
+        }
+        CategoryScroll.ChangeView(null,0,null,true);
+    }
 
     // MARK: - Lifecycle
 
@@ -57,7 +134,8 @@ public sealed partial class SettingsPage : Page
         _microphoneWatch = MicrophonePermission.Watch(() => UiThread.Post(RefreshMicrophone));
         if (App.MainWindow is { } window) window.Activated += OnWindowActivated;
 
-        ToolsSection.Visibility = SettingsPageHooks.CaptureScreenContext == null ? Visibility.Collapsed : Visibility.Visible;
+        _ = RefreshStartupAsync();
+        SelectCategory(_category);
         RefreshMicrophone();
         SyncControls();
     }
@@ -82,7 +160,51 @@ public sealed partial class SettingsPage : Page
     // Back from Windows Settings after changing the microphone switch.
     private void OnWindowActivated(object sender, WindowActivatedEventArgs e)
     {
-        if (e.WindowActivationState != WindowActivationState.Deactivated) RefreshMicrophone();
+        if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+        RefreshMicrophone();
+        _ = RefreshStartupAsync();
+    }
+
+    private bool _changingStartup;
+
+    private void OnStartupToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_changingStartup && IsLoaded) _ = RefreshStartupAsync(StartupSwitch.IsOn);
+    }
+
+    private async Task RefreshStartupAsync(bool? requested = null)
+    {
+        if (_changingStartup) return;
+        _changingStartup = true;
+        StartupSwitch.IsEnabled = false;
+        try
+        {
+            if (!PackageIdentity.IsPackaged)
+            {
+                if (requested is bool enabled) StartupService.SetEnabled(enabled);
+                StartupSwitch.IsOn = AppSettings.Instance.AutoStartEnabled;
+                StartupSwitch.IsEnabled = true;
+                return;
+            }
+
+            var task = await Windows.ApplicationModel.StartupTask.GetAsync(PackageIdentity.StartupTaskId);
+            var state = task.State;
+            if (requested == true && state == Windows.ApplicationModel.StartupTaskState.Disabled)
+                state = await task.RequestEnableAsync();
+            else if (requested == false && state == Windows.ApplicationModel.StartupTaskState.Enabled)
+            {
+                task.Disable();
+                state = task.State;
+            }
+            StartupSwitch.IsOn = state is Windows.ApplicationModel.StartupTaskState.Enabled or Windows.ApplicationModel.StartupTaskState.EnabledByPolicy;
+            StartupSwitch.IsEnabled = state is Windows.ApplicationModel.StartupTaskState.Enabled or Windows.ApplicationModel.StartupTaskState.Disabled;
+        }
+        catch (Exception ex)
+        {
+            StartupSwitch.IsOn = false;
+            DebugLog.Write($"Cannot read login setting ({ex.HResult})");
+        }
+        finally { _changingStartup = false; }
     }
 
     /// Brings the controls that are not bound directly in line with the settings.
@@ -192,8 +314,15 @@ public sealed partial class SettingsPage : Page
             foreach (var option in options)
             {
                 var row = new AutoEnterAppRow(option);
-                row.EnabledChanged += (name, enabled) => ViewModel.SetAutoSubmitApp(name, enabled);
+                var limit = LimitRow("app:" + AutoEnterRules.AppKey(option.AppName), option.AppName);
+                limit.Visibility = option.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+                row.EnabledChanged += (name, enabled) =>
+                {
+                    limit.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+                    ViewModel.SetAutoSubmitApp(name, enabled);
+                };
                 AutoEnterAppsPanel.Children.Add(row);
+                AutoEnterAppsPanel.Children.Add(limit);
             }
         }
 
@@ -204,8 +333,43 @@ public sealed partial class SettingsPage : Page
         {
             _sitesSignature = sitesSignature;
             AutoEnterSitesPanel.Children.Clear();
-            foreach (var site in sites) AutoEnterSitesPanel.Children.Add(CreateSiteRow(site));
+            foreach (var site in sites)
+            {
+                AutoEnterSitesPanel.Children.Add(CreateSiteRow(site));
+                AutoEnterSitesPanel.Children.Add(LimitRow("site:" + AutoEnterRules.NormalizedHost(site), site));
+            }
         }
+    }
+
+    private static StackPanel LimitRow(string key, string name)
+    {
+        var settings = AppSettings.Instance;
+        var limit = settings.SendLimits.GetValueOrDefault(key) ?? new SendLimit();
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(32,0,0,6) };
+        var mode = new ComboBox { ItemsSource = new[] { "Send on release", "Up to", "At least" }, MinWidth = 142,
+            SelectedIndex = limit.Mode switch { "max" => 1, "min" => 2, _ => 0 } };
+        var count = new NumberBox { Minimum = 1, Maximum = 9999, Value = Math.Clamp(limit.Words, 1, 9999),
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 94 };
+        var words = new TextBlock { Text = "words", VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(mode, $"Send rule for {name}");
+        AutomationProperties.SetName(count, $"Word limit for {name}");
+        void Display() => words.Visibility = count.Visibility = mode.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
+        void Save()
+        {
+            Display();
+            if (!double.IsFinite(count.Value) || mode.SelectedIndex < 0) return;
+            var value = new SendLimit(mode.SelectedIndex switch { 1 => "max", 2 => "min", _ => "all" },
+                Math.Clamp((int)Math.Round(count.Value), 1, 9999));
+            settings.SendLimits = new Dictionary<string, SendLimit>(settings.SendLimits) { [key] = value };
+            settings.Save();
+        }
+        mode.SelectionChanged += (_, _) => Save();
+        count.ValueChanged += (_, _) => Save();
+        Display();
+        panel.Children.Add(mode);
+        panel.Children.Add(count);
+        panel.Children.Add(words);
+        return panel;
     }
 
     private UIElement CreateSiteRow(string site)

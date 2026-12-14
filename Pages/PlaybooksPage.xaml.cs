@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Coworker.Models;
 using Coworker.Services;
 
@@ -41,12 +40,14 @@ public sealed partial class PlaybooksPage : Page
         var viewModels = filtered
             .OrderByDescending(p => p.UpdatedAt)
             .Select(p => new PlaybookViewModel(p.Id, p.Title, p.Category, p.Content,
-                p.CreatedAt.ToString("MMM d, yyyy")))
+                p.UpdatedAt == default ? "" : p.UpdatedAt.ToString("MMM d, yyyy"),
+                p.ExampleCount == 1 ? "1 example" : $"{p.ExampleCount:N0} examples"))
             .ToList();
 
         PlaybooksRepeater.ItemsSource = viewModels;
 
-        var hasItems = viewModels.Count > 0;
+        var hasItems = _allPlaybooks.Count > 0;
+        NoMatches.Visibility = hasItems && viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         MainContent.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -134,37 +135,6 @@ public sealed partial class PlaybooksPage : Page
         DialogOverlay.Visibility = Visibility.Collapsed;
         RefreshList();
     }
-
-    private void OnCardPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Border border)
-        {
-            var actions = FindDescendant<StackPanel>(border, "CardActions");
-            if (actions != null) actions.Opacity = 1;
-        }
-    }
-
-    private void OnCardPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Border border)
-        {
-            var actions = FindDescendant<StackPanel>(border, "CardActions");
-            if (actions != null) actions.Opacity = 0;
-        }
-    }
-
-    private static T? FindDescendant<T>(DependencyObject parent, string name) where T : FrameworkElement
-    {
-        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent);
-        for (int i = 0; i < count; i++)
-        {
-            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
-            if (child is T typed && typed.Name == name) return typed;
-            var result = FindDescendant<T>(child, name);
-            if (result != null) return result;
-        }
-        return null;
-    }
 }
 
-public record PlaybookViewModel(string Id, string Title, string Category, string Content, string FormattedDate);
+public record PlaybookViewModel(string Id, string Title, string Category, string Content, string FormattedDate, string Examples);
