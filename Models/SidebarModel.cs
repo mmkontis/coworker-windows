@@ -83,12 +83,12 @@ public static class SidebarModel
         return items;
     }
 
-    /// The flat Home sidebar. Keep the Windows recording page reachable in place of Meetings.
+    /// The flat Home sidebar.
     public static IReadOnlyList<SidebarItem> ClassicItems() => new SidebarItem[]
     {
         new(AppTab.Home, "Home"),
         new(AppTab.History, "History"),
-        new(AppTab.Transcribe, "Record"),
+        new(AppTab.Meetings, "Meetings"),
         new(AppTab.Playbooks, "Playbooks"),
         new(AppTab.Dictionary, "Dictionary"),
         new(AppTab.VoiceCommands, "Shortcuts"),

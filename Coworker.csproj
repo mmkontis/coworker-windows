@@ -27,7 +27,7 @@
                     dotnet publish -p:AppVersion=1.2.0 -p:AppBuild=7 -->
   <PropertyGroup>
     <AppVersion>1.0.3</AppVersion>
-    <AppBuild>12</AppBuild>
+    <AppBuild>13</AppBuild>
     <Version>$(AppVersion)</Version>
     <AssemblyVersion>$(AppVersion).$(AppBuild)</AssemblyVersion>
     <FileVersion>$(AppVersion).$(AppBuild)</FileVersion>
