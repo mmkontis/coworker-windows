@@ -447,7 +447,8 @@ internal static class Program
                 var candidates = automation.GetDesktop().FindAllChildren(cf => cf.ByProcessId(app.Id));
                 foreach (var candidate in candidates)
                 {
-                    if (candidate.FindFirstDescendant(cf => byName ? cf.ByName(id) : cf.ByAutomationId(id)) is { } field && !field.IsOffscreen && field.IsEnabled)
+                    var fields = candidate.FindAllDescendants(cf => byName ? cf.ByName(id) : cf.ByAutomationId(id));
+                    if (fields.FirstOrDefault(e => !e.IsOffscreen && e.IsEnabled && !e.BoundingRectangle.IsEmpty) is { } field)
                     {
                         window = candidate.AsWindow();
                         return field;

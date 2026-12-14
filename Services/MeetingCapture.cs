@@ -7,8 +7,7 @@ using NAudio.Wave;
 
 namespace Coworker.Services;
 
-/// Capture the chosen endpoints only. Pinned to the devices present when the user
-/// pressed Record. Never start capturing another device without a fresh choice.
+/// Keep the default microphone fixed. System playback requires the separate recording option.
 internal sealed class MeetingCapture(bool includeSystem, Action<string> interrupted) : IDisposable
 {
     // Use the endpoint's native mix directly. All supported Windows versions
@@ -22,7 +21,7 @@ internal sealed class MeetingCapture(bool includeSystem, Action<string> interrup
     private readonly object _gate = new();
     private readonly Stopwatch _clock = new();
     private readonly MMDeviceEnumerator _devices = new();
-    private readonly List<(MMDevice Device, WasapiCapture Input, DataFlow Flow)> _inputs = [];
+    private readonly List<(MMDevice? Device, IWaveIn Input, DataFlow Flow)> _inputs = [];
     private WaveFileWriter? _writer;
     private MeetingTimeline? _timeline;
     private bool _closed;
@@ -47,13 +46,15 @@ internal sealed class MeetingCapture(bool includeSystem, Action<string> interrup
 
     private void Attach(DataFlow flow)
     {
-        var device = _devices.GetDefaultAudioEndpoint(flow, Role.Multimedia);
-        WasapiCapture input;
-        try
+        MMDevice? device = null;
+        IWaveIn input;
+        if (flow == DataFlow.Render && SystemPlayback.Supported) input = new SystemPlayback();
+        else
         {
-            input = flow == DataFlow.Render ? new PlaybackCapture(device) : new WasapiCapture(device);
+            device = _devices.GetDefaultAudioEndpoint(flow, Role.Multimedia);
+            try { input = flow == DataFlow.Render ? new PlaybackCapture(device) : new WasapiCapture(device); }
+            catch { device.Dispose(); throw; }
         }
-        catch { device.Dispose(); throw; }
         _inputs.Add((device, input, flow));
         var converter = new Pcm16kMonoConverter(input.WaveFormat);
         DebugLog.Write($"Meeting {flow} format: {input.WaveFormat}");
@@ -110,6 +111,7 @@ internal sealed class MeetingCapture(bool includeSystem, Action<string> interrup
     {
         foreach (var source in _inputs)
         {
+            if (source.Device == null) continue;
             using var current = _devices.GetDefaultAudioEndpoint(source.Flow, Role.Multimedia);
             if (current.ID != source.Device.ID) return false;
         }
@@ -146,7 +148,7 @@ internal sealed class MeetingCapture(bool includeSystem, Action<string> interrup
         {
             try { source.Input.Dispose(); }
             catch (System.Runtime.InteropServices.COMException) { }
-            source.Device.Dispose();
+            source.Device?.Dispose();
         }
         _inputs.Clear();
         _devices.Dispose();
