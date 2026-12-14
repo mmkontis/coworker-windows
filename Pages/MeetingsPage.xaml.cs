@@ -87,11 +87,12 @@ public sealed partial class MeetingsPage : Page
 
     private void Filter()
     {
-        var query = SearchBox.Text.Trim();
+        var query = SearchBox.Visibility == Visibility.Visible ? SearchBox.Text.Trim() : "";
         var rows = _meetings.Where(m => m.Matches(query)).Select(m => new
         {
             m.Id, m.Caption, m.Name, m.Preview, m.Actions, m.Badge,
             LiveVisibility = Visible(m.Status == "recording"),
+            BadgeVisibility = Visible(m.Status != "recording"),
             ClockVisibility = Visible(m.Status == "done"),
             SummaryVisibility = Visible(m.Preview.Length != 0),
             StepVisibility = Visible(m.Actions.Length != 0)
@@ -108,7 +109,12 @@ public sealed partial class MeetingsPage : Page
         bool open = SearchBox.Visibility != Visibility.Visible;
         SearchBox.Visibility = Visible(open);
         if (open) SearchBox.Focus(FocusState.Programmatic);
-        else SearchBox.Text = "";
+        else
+        {
+            // A collapsed TextBox can defer TextChanged until it is visible again.
+            SearchBox.Text = "";
+            Filter();
+        }
     }
 
     private async void OpenMeeting(object sender, RoutedEventArgs e) =>
