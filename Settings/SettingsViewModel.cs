@@ -69,12 +69,6 @@ public sealed class SettingsViewModel : ObservableObject
         set => Update(_settings.DictationSoundsEnabled, value, () => _settings.DictationSoundsEnabled = value);
     }
 
-    public bool AutoStartEnabled
-    {
-        get => _settings.AutoStartEnabled;
-        set => Update(_settings.AutoStartEnabled, value, () => _settings.AutoStartEnabled = value);
-    }
-
     // Voice Shortcuts and the clipboard shortcut. The hotkey service re-reads the settings when asked.
     public string DictationShortcut
     {

@@ -38,6 +38,7 @@ public sealed partial class SettingsPage : Page
         MaxItemsCombo.ItemsSource = MaxItemOptions;
         BuildAudioQualityOptions();
         VersionText.Text = VersionString();
+        if (PackageIdentity.IsPackaged) CheckForUpdatesButton.Visibility = Visibility.Collapsed;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -57,6 +58,7 @@ public sealed partial class SettingsPage : Page
         _microphoneWatch = MicrophonePermission.Watch(() => UiThread.Post(RefreshMicrophone));
         if (App.MainWindow is { } window) window.Activated += OnWindowActivated;
 
+        _ = RefreshStartupAsync();
         ToolsSection.Visibility = SettingsPageHooks.CaptureScreenContext == null ? Visibility.Collapsed : Visibility.Visible;
         RefreshMicrophone();
         SyncControls();
@@ -82,7 +84,51 @@ public sealed partial class SettingsPage : Page
     // Back from Windows Settings after changing the microphone switch.
     private void OnWindowActivated(object sender, WindowActivatedEventArgs e)
     {
-        if (e.WindowActivationState != WindowActivationState.Deactivated) RefreshMicrophone();
+        if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+        RefreshMicrophone();
+        _ = RefreshStartupAsync();
+    }
+
+    private bool _changingStartup;
+
+    private void OnStartupToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_changingStartup && IsLoaded) _ = RefreshStartupAsync(StartupSwitch.IsOn);
+    }
+
+    private async Task RefreshStartupAsync(bool? requested = null)
+    {
+        if (_changingStartup) return;
+        _changingStartup = true;
+        StartupSwitch.IsEnabled = false;
+        try
+        {
+            if (!PackageIdentity.IsPackaged)
+            {
+                if (requested is bool enabled) StartupService.SetEnabled(enabled);
+                StartupSwitch.IsOn = AppSettings.Instance.AutoStartEnabled;
+                StartupSwitch.IsEnabled = true;
+                return;
+            }
+
+            var task = await Windows.ApplicationModel.StartupTask.GetAsync(PackageIdentity.StartupTaskId);
+            var state = task.State;
+            if (requested == true && state == Windows.ApplicationModel.StartupTaskState.Disabled)
+                state = await task.RequestEnableAsync();
+            else if (requested == false && state == Windows.ApplicationModel.StartupTaskState.Enabled)
+            {
+                task.Disable();
+                state = task.State;
+            }
+            StartupSwitch.IsOn = state is Windows.ApplicationModel.StartupTaskState.Enabled or Windows.ApplicationModel.StartupTaskState.EnabledByPolicy;
+            StartupSwitch.IsEnabled = state is Windows.ApplicationModel.StartupTaskState.Enabled or Windows.ApplicationModel.StartupTaskState.Disabled;
+        }
+        catch (Exception ex)
+        {
+            StartupSwitch.IsOn = false;
+            DebugLog.Write($"Cannot read login setting ({ex.HResult})");
+        }
+        finally { _changingStartup = false; }
     }
 
     /// Brings the controls that are not bound directly in line with the settings.

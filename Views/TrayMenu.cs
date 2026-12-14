@@ -135,7 +135,7 @@ internal static class TrayMenu
             Separator(menu);
         }
 
-        Item(menu, "Check for Updates…", () => _ = UpdateService.Shared.CheckForUpdateAsync());
+        if (!PackageIdentity.IsPackaged) Item(menu, "Check for Updates…", () => _ = UpdateService.Shared.CheckForUpdateAsync());
         Item(menu, "Restart", App.Restart);
         Item(menu, "Quit Coworker", App.Quit);
         Item(menu, $"Version {ApiConstants.AppVersion}", null, disabled: true);

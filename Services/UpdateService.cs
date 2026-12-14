@@ -57,7 +57,7 @@ public sealed class UpdateService
     public bool AutomaticallyInstall { get; set; } = true;
 
     /// False while the build carries no update public key (<see cref="UpdateKeys"/>): nothing can be trusted.
-    public bool IsConfigured => UpdateKeys.IsConfigured;
+    public bool IsConfigured => !PackageIdentity.IsPackaged && UpdateKeys.IsConfigured;
 
     /// When the feed was last read successfully (null before the first successful check).
     public DateTimeOffset? LastCheckTime { get; private set; }
@@ -68,7 +68,7 @@ public sealed class UpdateService
     /// Starts the background checks. Called once from the main window.
     public void StartPeriodicChecks()
     {
-        if (_started) return;
+        if (_started || PackageIdentity.IsPackaged) return;
         _started = true;
 
         // The recording state is UI-thread only; keep a copy the updater can read from any thread.
@@ -94,6 +94,7 @@ public sealed class UpdateService
     /// <paramref name="userInitiated"/> true: open the update window and show every outcome, like Sparkle's
     /// checkForUpdates. False: a quiet background check (what the hourly timer runs).
     public Task CheckForUpdatesAsync(bool userInitiated) =>
+        PackageIdentity.IsPackaged ? Task.CompletedTask :
         userInitiated ? OnUiThreadAsync(RunUserFlowAsync) : RunBackgroundCheckAsync();
 
     /// Foundation-era entry point, kept so callers written against the placeholder still compile

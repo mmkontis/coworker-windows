@@ -17,6 +17,10 @@ public static class MicrophoneConsent
     /// False when Windows will hand the app silence instead of microphone audio.
     public static bool IsAllowed()
     {
+        if (PackageIdentity.Family is { } family)
+            return !IsForbiddenByPolicy() && !IsDenied(Registry.LocalMachine, ConsentPath) &&
+                !IsDenied(Registry.CurrentUser, ConsentPath) && !IsDenied(Registry.CurrentUser, ConsentPath + "\\" + family);
+
         var appKey = (Environment.ProcessPath ?? "").Replace('\\', '#');
         return !IsForbiddenByPolicy() &&
                !IsDenied(Registry.LocalMachine, ConsentPath) &&
