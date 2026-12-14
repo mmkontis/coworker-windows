@@ -63,7 +63,7 @@ public sealed partial class SettingsPage : Page
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        if (e.Parameter is string key && Categories.Children.OfType<Button>().Any(b => Equals(b.Tag,key))) _category = key;
+        if (e.Parameter is string sectionId && Categories.Children.OfType<Button>().Any(b => Equals(b.Tag,sectionId))) _category = sectionId;
     }
 
     private void BackToApp(object sender, RoutedEventArgs e) =>
@@ -71,7 +71,7 @@ public sealed partial class SettingsPage : Page
 
     private void BuildCategories()
     {
-        foreach (var (key, title, glyph) in new[]
+        foreach (var (sectionId, title, glyph) in new[]
         {
             ("shortcuts", "Shortcuts", "\uE765"),
             ("language", "Language & translation", "\uE774"),
@@ -93,22 +93,22 @@ public sealed partial class SettingsPage : Page
             var marker = new Border { Width=3, Height=16, CornerRadius=new CornerRadius(2), Background=(Brush)Application.Current.Resources["DeskAccent"] };
             Grid.SetColumn(marker,2);
             line.Children.Add(marker);
-            var button = new Button { Content=line, Tag=key, CornerRadius=new CornerRadius(10), BorderThickness=new Thickness(0),
+            var button = new Button { Content=line, Tag=sectionId, CornerRadius=new CornerRadius(10), BorderThickness=new Thickness(0),
                 HorizontalAlignment=HorizontalAlignment.Stretch, HorizontalContentAlignment=HorizontalAlignment.Stretch,
                 Padding=new Thickness(14,10,10,10) };
-            AutomationProperties.SetAutomationId(button,"settings-" + key);
+            AutomationProperties.SetAutomationId(button,"settings-" + sectionId);
             AutomationProperties.SetName(button,title);
-            button.Click += (_,_) => SelectCategory(key);
+            button.Click += (_,_) => SelectCategory(sectionId);
             Categories.Children.Add(button);
         }
     }
 
-    private void SelectCategory(string key)
+    private void SelectCategory(string sectionId)
     {
-        _category = key;
+        _category = sectionId;
         foreach (var button in Categories.Children.OfType<Button>())
         {
-            bool active = Equals(button.Tag, key);
+            bool active = Equals(button.Tag, sectionId);
             if (active) CategoryTitle.Text = AutomationProperties.GetName(button);
             button.Background = active ? (Brush)Application.Current.Resources["SidebarSelectedFill"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             button.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
@@ -118,7 +118,7 @@ public sealed partial class SettingsPage : Page
         foreach (var section in Sections.Children.OfType<SettingsSection>())
         {
             bool supported = section != ToolsSection || SettingsPageHooks.CaptureScreenContext != null;
-            section.Visibility = supported && Equals(section.Tag, key) ? Visibility.Visible : Visibility.Collapsed;
+            section.Visibility = supported && Equals(section.Tag, sectionId) ? Visibility.Visible : Visibility.Collapsed;
         }
         CategoryScroll.ChangeView(null,0,null,true);
     }
