@@ -11,7 +11,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <StackPanel Grid.Row="0" Spacing="16" Padding="24,24,24,16">
+        <StackPanel Grid.Row="0" Spacing="16" Padding="24,14,24,16">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -19,7 +19,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="4">
-                    <TextBlock Text="History" FontSize="32" FontWeight="Bold" />
+                    <TextBlock Text="History" FontSize="26" FontWeight="Bold" />
                     <TextBlock Text="Your transcription history" FontSize="14"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>

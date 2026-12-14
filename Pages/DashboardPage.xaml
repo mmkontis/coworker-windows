@@ -60,7 +60,7 @@
                         <Grid Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="0,6,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock x:Name="WeekSummary" VerticalAlignment="Center" Style="{StaticResource Detail}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                            <Button Grid.Column="1" Style="{StaticResource HomeLink}" Content="Analytics  ›" Tag="Analytics" Click="OnNavigate" />
+                            <Button Grid.Column="1" Style="{StaticResource HomeLink}" Content="Analytics  ›" AutomationProperties.AutomationId="home-analytics" Tag="Analytics" Click="OnNavigate" />
                         </Grid>
                     </Grid>
                 </Border>
@@ -70,7 +70,7 @@
                         <Grid ColumnSpacing="6">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <FontIcon Glyph="&#xEA80;" FontSize="15" Foreground="{ThemeResource DeskTip}"/>
-                            <TextBlock Grid.Column="1" Text="WEEKLY TIP" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource DeskTip}" CharacterSpacing="65" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="1" Text="TIP FROM YOUR WEEK" FontSize="11" AutomationProperties.AutomationId="week-tip" VerticalAlignment="Center" Foreground="{ThemeResource DeskTip}" CharacterSpacing="65" FontWeight="SemiBold"/>
                             <Button Grid.Column="2" Content="All tips  ›" Style="{StaticResource HomeLink}" Padding="0" Click="OnAllTips" AutomationProperties.AutomationId="home-tips"/>
                         </Grid>
                         <StackPanel Grid.Row="1" Spacing="9">

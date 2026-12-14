@@ -27,8 +27,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Padding="24,24,24,16" Spacing="4">
-            <TextBlock Text="Settings" FontSize="32" FontWeight="Bold"
+        <StackPanel Padding="24,14,24,16" Spacing="4">
+            <TextBlock Text="Settings" FontSize="26" FontWeight="Bold"
                        AutomationProperties.HeadingLevel="Level1" />
             <TextBlock Text="Configure your preferences" FontSize="12"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
