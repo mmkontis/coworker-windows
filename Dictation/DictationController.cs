@@ -62,6 +62,14 @@ public sealed class DictationController
 
     /// A take is being opened or recorded: no keys may be sent to other apps now.
     public bool IsCaptureActive => _take != null;
+    public bool Draft => _take?.Destination?.Draft == true;
+
+    public void KeepDraft()
+    {
+        if (_take is not { Stopping: false, Mode: DictationMode.Dictation, Destination: { Draft: false } destination }) return;
+        destination.Draft = true;
+        StateChanged?.Invoke(State);
+    }
 
     /// The Translate shortcut's languages while such a take records, for the bar's "→ EN" (Mac: activeTranslation).
     public TakeTranslation? Translation => _take?.Context.Translation;
@@ -129,13 +137,15 @@ public sealed class DictationController
 
         // The field the words will go into is read in the background (UI Automation may wait on the other app);
         // the take carries it to the server, which formats the words for it. A chat answer is not fitted.
+        var destination = _paster.CaptureDestination();
         var context = BuildContext(settings, mode) with
         {
+            Proofread = mode == DictationMode.Dictation ? Paste.DictationPolicy.Proofread(settings.ProofreadMode) : null,
             FieldRead = mode == DictationMode.Dictation ? _paster.ReadTakeFieldAsync() : null,
             Translation = mode == DictationMode.Dictation ? translation : null,
         };
         var engine = TranscriptionEngines.For(context);
-        var take = _take = new Take(context, engine.OpenStream(context), mode);
+        var take = _take = new Take(context, engine.OpenStream(context), mode) { Destination = destination };
         _stream = take.Stream;
         _level = 0;
         if (take.Stream != null) take.Stream.Failed += message => OnStreamFailed(take, message);
@@ -217,7 +227,7 @@ public sealed class DictationController
         }
 
         var budget = AdaptiveTimeout.BudgetMs(captured.Duration.TotalMilliseconds, _latency.P95Ms);
-        var job = new Job(new TranscriptionJob(take.Context, captured, take.Stream, budget), take.Mode);
+        var job = new Job(new TranscriptionJob(take.Context, captured, take.Stream, budget), take.Mode) { Destination = take.Destination };
         _jobs.Add(job);
         Status = "Transcribing...";
         Refresh();
@@ -302,14 +312,14 @@ public sealed class DictationController
         {
             // Sending keys now would disturb the take being recorded; the paste runs when it ends.
             DebugLog.Write($"Capture active: holding {text.Length} characters until it ends");
-            _queuedPastes.Add((text, _paster.CaptureDestination(), transcription));
+            _queuedPastes.Add((text, job.Destination, transcription));
             FinishJob(job);
             return;
         }
 
         job.Phase = DictationState.Pasting;
         Refresh();
-        await PasteAsync(text, null, job);
+        await PasteAsync(text, job.Destination, job);
         FinishJob(job);
     }
 
@@ -390,14 +400,16 @@ public sealed class DictationController
     private async Task PasteAsync(string text, IPasteDestination? destination, Job? job, TranscriptionJob? queuedJob = null)
     {
         var source = job?.Transcription ?? queuedJob!;
+        var started = Environment.TickCount64;
         var result = await _paster.PasteAsync(text, destination);
+        DebugLog.Write($"Paste {result.Method}, {Environment.TickCount64 - started} ms, submitted={result.AutoSubmitted}");
 
         if (result.Outcome == PasteOutcome.Deferred)
         {
             // The shortcut was pressed again while this text was on its way in: it waits for that take,
             // ahead of anything held later, instead of being left on the clipboard.
             DebugLog.Write($"A take started mid-paste: holding {text.Length} characters until it ends");
-            _queuedPastes.Insert(0, (text, destination ?? _paster.CaptureDestination(), source));
+            _queuedPastes.Insert(0, (text, destination, source));
             DrainQueuedPastes();   // the take may already have ended
             return;
         }
@@ -409,6 +421,9 @@ public sealed class DictationController
 
         switch (result.Outcome)
         {
+            case PasteOutcome.ClipboardUnavailable:
+                _output.Toast(ToastKind.Error, "Clipboard unavailable. Coworker did not paste your text.", 4);
+                break;
             case PasteOutcome.ClipboardOnly:
                 _output.Toast(ToastKind.Info, "Text copied. Focus a text field and press Ctrl+V to paste.", 4);
                 break;
@@ -546,6 +561,7 @@ public sealed class DictationController
         }
 
         public TranscriptionContext Context { get; }
+        public IPasteDestination? Destination { get; init; }
         public DictationMode Mode { get; }
         public ITranscriptionStream? Stream { get; }
         public bool MicrophoneOpen { get; set; }
@@ -562,6 +578,7 @@ public sealed class DictationController
         }
 
         public TranscriptionJob Transcription { get; }
+        public IPasteDestination? Destination { get; init; }
         public DictationMode Mode { get; }
         public CancellationTokenSource Cancellation { get; } = new();
         public DictationState Phase { get; set; } = DictationState.Transcribing;

@@ -27,6 +27,7 @@ internal static class Program
     {
         new("Empty field", "", "office-at-noon.wav", "Office at noon.", "Office at noon."),
         new("Middle of a sentence", "Meet me at the ", "office-at-noon.wav", "Office at noon.", "Meet me at the office at noon."),
+        new("Consecutive dictation", "Meet me at the", "office-at-noon.wav", "Office at noon.", "Meet me at the office at noon."),
         new("After a sentence end", "Done.", "next-step.wav", "Next step.", "Done. Next step."),
         // The fake server answers with the transcript; the real one sends the audio to its translation model.
         new("Translate shortcut", "", "office-at-noon.wav", "Office at noon.", "Office at noon.", Translate: true),
@@ -67,6 +68,7 @@ internal static class Program
             Console.WriteLine("Coworker is running, signed in and connected");
             await Task.Delay(TimeSpan.FromSeconds(3));   // let the dictionary and model list load
 
+            Screenshot(Path.Combine(outDir, "coworker-home.png"));
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
@@ -118,6 +120,7 @@ internal static class Program
         try
         {
             Thread.Sleep(600);                                // the app starts recording once the hold is seen
+            if (testCase.Name == "Empty field") Screenshot(Path.Combine(outDir, "coworker-recording.png"));
             clipLength = Speaker.Play(Path.Combine(clips, testCase.Clip));
             Thread.Sleep(700);                                // the last word reaches the app before the release
         }
@@ -155,6 +158,8 @@ internal static class Program
             }
             if (take.Start is { } start)
             {
+                if (start["autofix"]?.GetValue<bool>() != false || start["proofread"]?.GetValue<string>() != "auto")
+                    notes.Add("unexpected proofread configuration");
                 if (start["text_rules"]?.GetValue<bool>() != true) notes.Add("start message without text_rules");
                 if (string.IsNullOrWhiteSpace(start["active_app"]?.GetValue<string>())) notes.Add("start message without active_app");
                 if (start.ContainsKey("prompt")) notes.Add("start message still sends a prompt");
@@ -182,7 +187,7 @@ internal static class Program
 
     private static Process LaunchCoworker(string app, string baseUrl, string dataDir)
     {
-        var start = new ProcessStartInfo(app, "--background")
+        var start = new ProcessStartInfo(app)
         {
             UseShellExecute = false,
             WorkingDirectory = Path.GetDirectoryName(app)!,
@@ -214,6 +219,7 @@ internal static class Program
             ["translateShortcut"] = "Alt+Win",
             ["translateTo"] = "en",
             ["spaceAfterSentenceEnd"] = true,
+            ["proofreadMode"] = "auto",
         };
         File.WriteAllText(Path.Combine(dataDir, "settings.json"), settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(dataDir, "debug.flag"), "end-to-end test");   // turns on debug.log

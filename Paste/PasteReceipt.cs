@@ -28,6 +28,7 @@ internal sealed class PasteReceipt
     }
 
     /// The caret position, not the text, is the proof (the text is the same before and after).
+    public bool WasEmpty => string.IsNullOrWhiteSpace(_before);
     public bool CaretProves => _requiredCaret != null;
 
     /// True when <paramref name="actual"/> proves the words went in. <paramref name="caret"/> is the field's

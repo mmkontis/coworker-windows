@@ -22,6 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Paste\DictationPolicy.cs" Link="Core\DictationPolicy.cs" />
+    <Compile Include="..\..\Paste\PasteReceipt.cs" Link="Core\PasteReceipt.cs" />
     <Compile Include="..\..\Paste\DictationTextRules.cs" Link="Core\DictationTextRules.cs" />
     <Compile Include="..\..\Transcription\TakeField.cs" Link="Core\TakeField.cs" />
     <Compile Include="..\..\Services\CoworkerApiV1.g.cs" Link="Core\CoworkerApiV1.g.cs" />

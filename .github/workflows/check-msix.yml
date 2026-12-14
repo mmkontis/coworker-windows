@@ -2,7 +2,7 @@
 name: Coworker MSIX launch check
 on:
   push:
-    branches: [try-msix-smoke-1214]
+    branches: [try-msix-103-1214]
 permissions:
   actions: read
   contents: read
@@ -12,19 +12,14 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch the exact test package from the successful build
-        uses: actions/download-artifact@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 49268412801
-          name: coworker-msix-packaging-test
+          dotnet-version: '9.0.x'
       - name: Run the Windows App Certification Kit on the test MSIX
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use an ephemeral GitHub runner.' }
-          $original = Get-Item .\Coworker-PackagingTest-1.0.2.0-x64.msix
-          if ((Get-FileHash $original.FullName).Hash -ne '62e67137d120ba7b81c46b316198df32c26052dfeee753a31cf178444e624726') { throw 'Unexpected test build.' }
           if (Get-AppxPackage -Name Coworker.PackagingTest) { throw 'Test identity in use.' }
           $app = Join-Path $env:RUNNER_TEMP 'test-only.msix'
           $kits = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10'
@@ -32,12 +27,14 @@ jobs:
           if (!$tool) { throw 'No Windows SDK signing tool found.' }
           $layout = Join-Path $env:RUNNER_TEMP 'working'
           $out = Join-Path $env:RUNNER_TEMP 'repack'
-          & (Join-Path $tool.DirectoryName 'makeappx.exe') unpack /p $original.FullName /d $layout /o | Out-Null
-          if ($LASTEXITCODE) { throw 'Unpack failed.' }
+          dotnet publish Coworker.csproj -c Release -p:Platform=x64 "-p:PublishDir=$layout" -v minimal
+          if ($LASTEXITCODE) { throw 'Publish failed.' }
           & .\installer\msix\Build-Package.ps1 -TestIdentity -PublishDir $layout -OutputDir $out
-          Copy-Item (Join-Path $out $original.Name) $app
+          Copy-Item (Join-Path $out 'Coworker-PackagingTest-1.0.3.0-x64.msix') $app
           $diagnostics = Join-Path $env:RUNNER_TEMP 'index-check'
           New-Item -ItemType Directory -Path $diagnostics | Out-Null
+          Copy-Item $app "$diagnostics\package.msix"
+          Copy-Item "$layout\resources.pri" "$diagnostics\original.pri"
           $makePri = Join-Path $tool.DirectoryName 'makepri.exe'
           & $makePri dump /if "$layout\resources.pri" /of "$diagnostics\resources.xml" /dt detailed /o
           if ($LASTEXITCODE) { throw 'SDK XML export failed.' }
@@ -80,6 +77,16 @@ jobs:
             $pub = Join-Path $env:RUNNER_TEMP 'test-only.cer'
             Export-Certificate -Cert $cert -FilePath $pub | Out-Null
             Import-Certificate -FilePath $pub -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+            Add-AppxPackage -Path $app
+            $installed = Get-AppxPackage -Name Coworker.PackagingTest
+            if ($installed.Version -ne '1.0.3.0') { throw 'Wrong installed version' }
+            Start-Process explorer.exe "shell:AppsFolder\$($installed.PackageFamilyName)!Coworker"
+            Start-Sleep 12
+            $launched = Get-Process -Name Coworker -ErrorAction Stop | Where-Object { $_.Path -eq "$($installed.InstallLocation)\Coworker.exe" }
+            if (!$launched) { throw 'Packaged launch failed' }
+            Write-Output "Activated package $($installed.Version)"
+            $launched | Stop-Process
+            Remove-AppxPackage -Package $installed.PackageFullName
             $report = Join-Path $env:RUNNER_TEMP 'coworker-package-report.xml'
             Push-Location "$kits\App Certification Kit"
             try {

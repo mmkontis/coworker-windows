@@ -30,10 +30,16 @@ public static class DictationTextRules
     public static string Fitted(string text, string before, string selected, string after,
         IReadOnlyCollection<string> dictionary, bool spaceAfterSentenceEnd)
     {
-        if (before.Length == 0) return text;
-        var continued = ContinuingSentence(text, before, selected, after, dictionary);
-        if (!spaceAfterSentenceEnd) return continued;
-        return NeedsLeadingSpace(continued, before[^1]) ? " " + continued : continued;
+        if (string.IsNullOrWhiteSpace(text)) return text;
+        var continued = before.Length == 0 ? text : ContinuingSentence(text, before, selected, after, dictionary);
+        if (continued.Length == 0) return continued;
+        if (before.Length > 0 && ((spaceAfterSentenceEnd && NeedsLeadingSpace(continued, before[^1])) ||
+            ((char.IsLetterOrDigit(before[^1]) || ",;:)]}".Contains(before[^1])) && char.IsLetterOrDigit(continued[0]))))
+            continued = " " + continued;
+        if (after.Length > 0 && char.IsLetterOrDigit(after[0]) &&
+            (char.IsLetterOrDigit(continued[^1]) || ".!?,;:)]}".Contains(continued[^1])))
+            continued += " ";
+        return continued;
     }
 
     /// <summary>Dictation that starts right after a sentence end gets a space, so "Done." followed by

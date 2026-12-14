@@ -50,6 +50,8 @@ public sealed record TranscriptionContext(
     /// A Translate shortcut take sends the chosen language and <see cref="Translation"/>.
     public string HttpLanguage => TranslationEnabled && Translation is null ? TranslationLanguage : Language;
 
+    public string? Proofread { get; init; }
+
     /// Set when the take came from the Translate shortcut.
     public TakeTranslation? Translation { get; init; }
 
