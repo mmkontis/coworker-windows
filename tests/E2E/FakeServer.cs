@@ -50,6 +50,8 @@ internal sealed class FakeServer : IDisposable
 
     /// Completes when the app opens its live dictation socket with a bearer token: it is signed in and ready.
     public Task Connected => _connected.Task;
+    private readonly TaskCompletionSource _workflowPaint = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task WorkflowPaint => _workflowPaint.Task;
 
     public IReadOnlyList<Take> Takes { get { lock (_takes) return _takes.ToList(); } }
 
@@ -152,8 +154,14 @@ internal sealed class FakeServer : IDisposable
                 case ("GET", CoworkerApiV1.Contexts):
                     await Json(context, 200, new { workspaces = Array.Empty<object>(), companies = Array.Empty<object>() });
                     break;
+                case ("GET", "/test/workflow-painted"):
+                    context.Response.StatusCode = 204;
+                    context.Response.Close();
+                    _workflowPaint.TrySetResult();
+                    break;
                 case ("GET", "/coworker/dashboard/workflows"):
-                    var content = Encoding.UTF8.GetBytes("<!doctype html><meta name='color-scheme' content='light dark'><title>Workflows</title><p>Local test page for the workflow browser</p>");
+                    var content = Encoding.UTF8.GetBytes("<!doctype html><meta name='color-scheme' content='light dark'><title>Workflows</title><p>Local test page for the workflow browser</p>" +
+                        "<script>requestAnimationFrame(()=>requestAnimationFrame(()=>fetch('/test/workflow-painted')))</script>");
                     context.Response.ContentType = "text/html";
                     context.Response.ContentLength64 = content.Length;
                     await context.Response.OutputStream.WriteAsync(content);
