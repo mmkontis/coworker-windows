@@ -42,12 +42,25 @@ internal static class Speaker
         using var client = device.AudioClient;
         var format = client.MixFormat;
         Console.WriteLine($"Meeting playback on {device.FriendlyName}, {format.Channels}ch {format.SampleRate}Hz");
+        Console.WriteLine($"Runner playback muted: {device.AudioEndpointVolume.Mute}, volume: {device.AudioEndpointVolume.MasterVolumeLevelScalar}");
+        using var probe = new WasapiLoopbackCapture(device);
+        long bytes = 0, nonzero = 0;
+        probe.DataAvailable += (_, e) =>
+        {
+            Interlocked.Add(ref bytes, e.BytesRecorded);
+            if (e.Buffer.AsSpan(0, e.BytesRecorded).IndexOfAnyExcept((byte)0) >= 0)
+                Interlocked.Increment(ref nonzero);
+        };
+        probe.StartRecording();
         var tone = new SignalGenerator(format.SampleRate, format.Channels)
             { Frequency = 750, Gain = 0.18, Type = SignalGeneratorType.Sin };
         output.Init(tone.Take(TimeSpan.FromSeconds(1)).ToWaveProvider());
         output.Play();
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (output.PlaybackState == PlaybackState.Playing && DateTime.UtcNow < deadline) Thread.Sleep(20);
+        Thread.Sleep(150);
+        probe.StopRecording();
+        Console.WriteLine($"Independent loopback probe: {bytes} bytes, {nonzero} active buffers");
     }
 
     /// The cable's playback side. Windows may name it "CABLE Input (VB-Audio Virtual Cable)" or, with no rename,
