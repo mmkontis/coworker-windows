@@ -8,7 +8,7 @@
             <Image Source="ms-appx:///Assets/sidebar-background.png" Stretch="UniformToFill"
                    HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
 
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="32">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
                 <Border Width="96" Height="96" CornerRadius="22" HorizontalAlignment="Center">
                     <Image Source="ms-appx:///Assets/coworker-icon.png" Stretch="UniformToFill" />
                 </Border>
@@ -44,9 +44,21 @@
                     </Button>
                 </Grid>
 
-                <TextBlock Text="Opens in your default browser and returns to Coworker automatically." FontSize="12"
+                <TextBlock Text="Google sign-in opens in your browser." FontSize="12"
                            Foreground="#59FFFFFF" MaxWidth="320" TextWrapping="Wrap" TextAlignment="Center"
                            HorizontalAlignment="Center" />
+                <StackPanel Width="280" HorizontalAlignment="Center" Spacing="8">
+                    <TextBox x:Name="MailAddress" PlaceholderText="Email address" CornerRadius="10" Padding="12,9"
+                        AutomationProperties.AutomationId="login-email" AutomationProperties.Name="Email address" />
+                    <PasswordBox x:Name="MailCode" Visibility="Collapsed" PlaceholderText="6-digit code" MaxLength="6"
+                        CornerRadius="10" Padding="12,9" AutomationProperties.AutomationId="login-code" AutomationProperties.Name="Email code" />
+                    <Button x:Name="EmailAction" Content="Continue with email" Click="OnEmail" Style="{StaticResource AccentButtonStyle}"
+                        AutomationProperties.AutomationId="login-action" CornerRadius="10" HorizontalAlignment="Stretch" Padding="0,10"/>
+                    <Button x:Name="ChangeAddress" Content="Change email or request a new code" Click="OnChangeAddress"
+                        Visibility="Collapsed" Background="Transparent" BorderThickness="0" Foreground="White" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmailStatus" TextWrapping="Wrap" FontSize="13" Foreground="White"
+                        TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
             </StackPanel>
 
             <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Spacing="8" Margin="0,0,0,24">

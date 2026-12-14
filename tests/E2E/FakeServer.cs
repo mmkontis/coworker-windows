@@ -111,8 +111,37 @@ internal sealed class FakeServer : IDisposable
             }
             switch (request.HttpMethod, path)
             {
+                case ("POST", CoworkerApiV1.AuthEmailStart):
+                    var start = await JsonNode.ParseAsync(request.InputStream);
+                    if (start?["email"]?.GetValue<string>() != Email) { await Json(context, 400, new { error = "Unexpected test address" }); break; }
+                    await Json(context, 200, new { sent = true });
+                    break;
+                case ("POST", CoworkerApiV1.AuthEmailVerify):
+                    var verify = await JsonNode.ParseAsync(request.InputStream);
+                    if (verify?["email"]?.GetValue<string>() != Email || verify["code"]?.GetValue<string>() != Program.SampleCode ||
+                        verify["device_id"]?.GetValue<string>() != DeviceId)
+                    {
+                        await Json(context, 401, new { error = "Invalid test sign-in" });
+                        break;
+                    }
+                    await Json(context, 200, new { user_id = UserId, email = Email, access_token = Program.FakeJwt() });
+                    break;
+                case ("GET", CoworkerApiV1.StatsDashboard):
+                    await Json(context, 200, new { total_words = 14580, monthly_words = 6850, tested_typing_wpm = 40, dictionary_count = 1 });
+                    break;
+                case ("GET", CoworkerApiV1.AnalyticsDaily):
+                    var days = new[] { 490, 1050, 710, 1280, 360, 860, 1104 };
+                    await Json(context, 200, new { points = days.Select((w,i) => new { date = DateTime.Today.AddDays(i-6).ToString("yyyy-MM-dd"), words = w, time_saved = w * 1.5 }) });
+                    break;
+                case ("GET", CoworkerApiV1.PlaybooksList):
+                    await Json(context, 200, new { playbooks = Array.Empty<object>() });
+                    break;
+                case ("GET", var history) when history == CoworkerApiV1.HistoryList(UserId):
+                    var lines = new[] { "Let's meet at the office at noon. I'll bring the first draft.", "The design is ready. Could you send me your feedback by Friday?", "Add the notes from our call to the project plan." };
+                    await Json(context, 200, new { transcriptions = lines.Select((text,i) => new { id = "sample-" + i, result = text, created_at = DateTime.UtcNow.AddMinutes(-8 - 41 * i).ToString("o") }) });
+                    break;
                 case ("GET", CoworkerApiV1.MeGet):
-                    await Json(context, 200, new { id = UserId, email = Email, device_id = DeviceId, tested_typing_wpm = 40, first_name = "End", last_name = "To End" });
+                    await Json(context, 200, new { id = UserId, email = Email, device_id = DeviceId, tested_typing_wpm = 40, first_name = "Alex", last_name = "Morgan" });
                     break;
                 case ("GET", CoworkerApiV1.ModelsList):
                     await Raw(context, 200, _modelsJson);

@@ -6,9 +6,9 @@
     xmlns:pages="using:Coworker.Pages"
     Title="Coworker">
 
-    <Grid x:Name="RootGrid" CornerRadius="8">
+    <Grid x:Name="RootGrid" CornerRadius="14">
         <!-- Signed in: sidebar (260) and the page frame. -->
-        <Grid x:Name="MainLayout">
+        <Grid x:Name="MainLayout" Background="{StaticResource SidebarSurfaceBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="260" />
                 <ColumnDefinition Width="*" />
@@ -16,7 +16,7 @@
 
             <controls:Sidebar x:Name="Sidebar" />
 
-            <Grid Grid.Column="1" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+            <Grid Grid.Column="1" Margin="0,5,5,5" CornerRadius="16" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="32" />
                     <RowDefinition Height="*" />
