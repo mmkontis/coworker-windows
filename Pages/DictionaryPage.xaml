@@ -15,38 +15,22 @@
             <!-- Page Header -->
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-
-                <Grid Grid.Column="0" Margin="0,0,14,0">
-                    <Border CornerRadius="12" Width="42" Height="42">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#332473F2" Offset="0" />
-                                <GradientStop Color="#1F4DD9FF" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                        <FontIcon Glyph="&#xE82D;" FontSize="20"
-                                  Foreground="{StaticResource CwAccentBrush}"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                </Grid>
-
-                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                    <TextBlock Text="Dictionary" FontSize="22" FontWeight="Bold" />
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="Dictionary" FontSize="26" FontWeight="Bold" />
                     <TextBlock x:Name="SubtitleText"
                                Text="Custom words and replacements for cleaner dictation."
                                FontSize="13"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
                     <Button x:Name="AddButton" Click="OnToggleAddForm">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon x:Name="AddIcon" Glyph="&#xE710;" FontSize="12" />
-                            <TextBlock x:Name="AddText" Text="Add Entry" FontSize="13"
+                            <TextBlock x:Name="AddText" Text="Add word" FontSize="13"
                                        FontWeight="SemiBold" />
                         </StackPanel>
                     </Button>

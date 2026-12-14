@@ -65,7 +65,7 @@ internal static class Program
         {
             coworker = LaunchCoworker(app, server.BaseUrl, dataDir);
             using var automation = new UIA3Automation();
-            var appWindow = SignIn(automation, coworker);
+            var appWindow = SignIn(automation, coworker, outDir);
             var ready = await Task.WhenAny(server.Connected, Task.Delay(TimeSpan.FromSeconds(60)));
             if (ready != server.Connected)
                 throw new InvalidOperationException("Coworker did not connect to the server within 60 s (not signed in, or it did not start)");
@@ -88,6 +88,7 @@ internal static class Program
                 await Task.Delay(750);
                 CaptureHome(appWindow, outDir, "restored");
             }
+            await WalkPages(appWindow, outDir);
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
@@ -249,13 +250,54 @@ internal static class Program
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
-    private static System.Drawing.Rectangle CaptureHome(Window window, string output, string size)
+    private static System.Drawing.Rectangle SaveScreen(Window window, string output, string size)
     {
         var rect = window.BoundingRectangle;
         if (DwmGetWindowAttribute(new IntPtr(window.Properties.NativeWindowHandle.Value), 9, out var b, 16) == 0 &&
             b.Right > b.Left && b.Bottom > b.Top)
             rect = System.Drawing.Rectangle.FromLTRB(b.Left, b.Top, b.Right, b.Bottom);
         Capture.Rectangle(rect).ToFile(Path.Combine(output, $"coworker-{size}.png"));
+        return rect;
+    }
+
+    private static async Task WalkPages(Window window, string output)
+    {
+        async Task<AutomationElement> Find(string id, bool byName = false)
+        {
+            for (int i=0; i<40; i++)
+            {
+                var control = window.FindFirstDescendant(cf => byName ? cf.ByName(id) : cf.ByAutomationId(id));
+                if (control != null && !control.IsOffscreen && control.IsEnabled) return control;
+                await Task.Delay(150);
+            }
+            SaveScreen(window, output, "failure");
+            throw new InvalidOperationException($"Missing UI control {id}");
+        }
+        async Task Open(string id, string name, bool byName = false)
+        {
+            (await Find(id, byName)).Click();
+            await Task.Delay(name == "workflows" ? 2800 : 900);
+            SaveScreen(window, output, name);
+            Console.WriteLine($"Checked screen {name}");
+        }
+        if ((await Find("week-tip")).Name != "TIP FROM YOUR WEEK") throw new InvalidOperationException("Weekly tip label changed");
+        await Open("home-analytics","analytics");
+        await Open("nav-History","history");
+        await Open("nav-Transcribe","record");
+        await Open("nav-Playbooks","playbooks");
+        await Open("nav-Dictionary","dictionary");
+        await Open("nav-VoiceCommands","shortcuts");
+        await Open("nav-Settings","settings");
+        await Open("nav-Chat","chat");
+        await Open("account-menu","profile");
+        await Open("Workflows","workflows",true);
+        await Open("nav-Home","home-return");
+        await Find("home-copy-0");
+    }
+
+    private static System.Drawing.Rectangle CaptureHome(Window window, string output, string size)
+    {
+        var rect = SaveScreen(window, output, size);
         Console.WriteLine($"Visible Coworker frame {rect.Width} x {rect.Height}");
         foreach (var id in new[] { "home-refresh", "home-shortcuts", "home-history", "home-copy-0", "home-tips", "nav-Settings", "nav-Chat", "home-greeting", "home-count" })
         {
@@ -277,7 +319,7 @@ internal static class Program
     // A localhost-only simulated challenge, regenerated on each test process.
     internal static readonly string SampleCode = Random.Shared.Next(100000, 1000000).ToString();
 
-    private static Window SignIn(UIA3Automation automation, Process app)
+    private static Window SignIn(UIA3Automation automation, Process app, string output)
     {
         Window? window = null;
         AutomationElement WaitFor(string id)
@@ -299,11 +341,16 @@ internal static class Program
             throw new InvalidOperationException($"Login control unavailable: {id}");
         }
         var email = WaitFor("login-email");
+        Thread.Sleep(500);
+        SaveScreen(window!, output, "signin");
         window!.SetForeground();
         email.Click();
         Keyboard.Type(FakeServer.Email);
         WaitFor("login-action").Click();
-        WaitFor("login-code").Click();
+        var code = WaitFor("login-code");
+        Thread.Sleep(350);
+        SaveScreen(window!, output, "signin-code");
+        code.Click();
         Keyboard.Type(SampleCode);
         WaitFor("login-action").Click();
         WaitFor("account-menu");

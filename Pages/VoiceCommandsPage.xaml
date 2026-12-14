@@ -32,30 +32,16 @@
 
             <Grid ColumnSpacing="14">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-
-                <Border CornerRadius="12" Width="42" Height="42">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#332473F2" Offset="0" />
-                            <GradientStop Color="#1F4DD9FF" Offset="1" />
-                        </LinearGradientBrush>
-                    </Border.Background>
-                    <FontIcon Glyph="&#xE945;" FontSize="20" FontWeight="SemiBold"
-                              Foreground="{StaticResource CwAccentBrush}"
-                              HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-
-                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                    <TextBlock Text="Voice Commands" FontSize="22" FontWeight="Bold" />
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="Shortcuts" FontSize="26" FontWeight="Bold" />
                     <TextBlock x:Name="SubtitleText" FontSize="13"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
 
-                <Button x:Name="HeaderButton" Grid.Column="2" Style="{StaticResource CommandPlainButtonStyle}"
+                <Button x:Name="HeaderButton" Grid.Column="1" Style="{StaticResource CommandPlainButtonStyle}"
                         VerticalAlignment="Center" Click="OnToggleFormClick">
                     <Grid>
                         <Border x:Name="NewButtonFill" CornerRadius="10" Background="{StaticResource CommandAccentFill}" />
@@ -63,7 +49,7 @@
                                 Visibility="Collapsed" />
                         <StackPanel x:Name="NewButtonContent" Orientation="Horizontal" Spacing="6" Padding="16,10">
                             <FontIcon Glyph="&#xE710;" FontSize="12" FontWeight="Bold" Foreground="{StaticResource CwAccentBrush}" />
-                            <TextBlock Text="New Command" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CwAccentBrush}" />
+                            <TextBlock Text="New shortcut" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CwAccentBrush}" />
                         </StackPanel>
                         <StackPanel x:Name="CancelButtonContent" Orientation="Horizontal" Spacing="6" Padding="16,10"
                                     Visibility="Collapsed">

@@ -6,38 +6,28 @@
     <Grid>
         <!-- Main content -->
         <ScrollViewer x:Name="MainContent" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="24" Padding="24,8,24,32">
+            <StackPanel Spacing="24" Padding="24,14,24,32">
                 <!-- Header -->
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <Border CornerRadius="14" Width="48" Height="48"
-                            Background="#192473F2" Margin="0,0,16,0"
-                            VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE8A5;" FontSize="22"
-                                  Foreground="{StaticResource CwAccentBrush}"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-
-                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                        <TextBlock Text="Playbooks" FontSize="22" FontWeight="Bold" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="Playbooks" FontSize="26" FontWeight="Bold" />
                         <TextBlock Text="Prompt templates for quick actions"
                                    FontSize="14"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
 
-                    <Button Grid.Column="2" Click="OnNewPlaybook"
+                    <Button Grid.Column="1" Click="OnNewPlaybook"
                             VerticalAlignment="Center"
                             Background="{StaticResource CwAccentBrush}"
                             Foreground="White"
                             CornerRadius="10" Padding="16,10">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE710;" FontSize="14" Foreground="White" />
-                            <TextBlock Text="New Playbook" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock Text="New playbook" FontSize="14" FontWeight="SemiBold" />
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -160,7 +150,7 @@
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1">
                 <StackPanel Spacing="20" MinWidth="420">
-                    <TextBlock x:Name="DialogTitle" Text="New Playbook"
+                    <TextBlock x:Name="DialogTitle" Text="New playbook"
                                FontSize="20" FontWeight="Bold" />
 
                     <StackPanel Spacing="6">

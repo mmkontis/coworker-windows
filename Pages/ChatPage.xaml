@@ -20,7 +20,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Grid Grid.Row="0" Padding="32,24,32,20">
+        <Grid Grid.Row="0" Padding="24,14,24,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -29,7 +29,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="2">
-                <TextBlock Text="Chat" FontSize="28" FontWeight="Bold" />
+                <TextBlock Text="Chat" FontSize="26" FontWeight="Bold" />
                 <TextBlock x:Name="ScopeSubtitle" Text="AI-powered conversation" FontSize="14"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>

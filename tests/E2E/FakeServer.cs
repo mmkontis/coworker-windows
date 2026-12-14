@@ -127,18 +127,49 @@ internal sealed class FakeServer : IDisposable
                     await Json(context, 200, new { user_id = UserId, email = Email, access_token = Program.FakeJwt() });
                     break;
                 case ("GET", CoworkerApiV1.StatsDashboard):
-                    await Json(context, 200, new { total_words = 14580, monthly_words = 6850, tested_typing_wpm = 40, dictionary_count = 1 });
+                    await Json(context, 200, new { total_words = 174580, monthly_words = 6850, tested_typing_wpm = 40, dictionary_count = 1 });
                     break;
                 case ("GET", CoworkerApiV1.AnalyticsDaily):
-                    var days = new[] { 490, 1050, 710, 1280, 360, 860, 1104 };
-                    await Json(context, 200, new { apps = new[] { new { takes = 15 }, new { takes = 9 } }, points = days.Select((w,i) => new { date = DateTime.Today.AddDays(i-6).ToString("yyyy-MM-dd"), words = w, time_saved = w * 1.5 }) });
+                    int range = int.TryParse(request.QueryString["days"], out var d) ? Math.Clamp(d, 1, 90) : 7;
+                    var week = new[] { 490, 1050, 710, 1280, 360, 860, 1104 };
+                    var days = Enumerable.Range(0,range).Select(i => range-i <= 7 ? week[7-range+i] :
+                        (i%9 == 0 ? 0 : (i*1913+381)%2400)).ToArray();
+                    var total = days.Sum();
+                    var apps = new[] {
+                        new { app = "Outlook", words = total * 4/10, takes = 10 },
+                        new { app = "Notepad", words = total * 3/10, takes = 7 },
+                        new { app = "Teams", words = total * 2/10, takes = 5 },
+                        new { app = "Word", words = total - total*4/10 - total*3/10 - total*2/10, takes = 2 }
+                    };
+                    await Json(context, 200, new { apps, tested_typing_wpm = 40, points = days.Select((w,i) => new { date = DateTime.Today.AddDays(i+1-range).ToString("yyyy-MM-dd"), words = w, time_saved = w * 1.5 }) });
+                    break;
+                case ("GET", CoworkerApiV1.CommandsList):
+                    await Json(context, 200, new { commands = new[] { new { id = "c1", trigger_phrase = "my signature", match_mode = "exact", action_type = "insert_text", action_config = new { text = "Best, Alex" }, is_enabled = true } } });
+                    break;
+                case ("GET", CoworkerApiV1.CommandsActions):
+                    await Json(context, 200, new { actions = Array.Empty<object>() });
+                    break;
+                case ("GET", CoworkerApiV1.Contexts):
+                    await Json(context, 200, new { workspaces = Array.Empty<object>(), companies = Array.Empty<object>() });
+                    break;
+                case ("GET", "/coworker/dashboard/workflows"):
+                    var content = Encoding.UTF8.GetBytes("<!doctype html><meta name='color-scheme' content='light dark'><title>Workflows</title><p>Local test page for the workflow browser</p>");
+                    context.Response.ContentType = "text/html";
+                    context.Response.ContentLength64 = content.Length;
+                    await context.Response.OutputStream.WriteAsync(content);
+                    context.Response.Close();
                     break;
                 case ("GET", CoworkerApiV1.PlaybooksList):
-                    await Json(context, 200, new { playbooks = Array.Empty<object>() });
+                    await Json(context, 200, new { playbooks = new[] {
+                        new { id="p1", name="Reply to a client", description="Short, warm, one clear next step", example_count=4 },
+                        new { id="p2", name="Project update", description="Explain progress and next steps", example_count=2 },
+                        new { id="p3", name="Meeting notes", description="Decisions and action items", example_count=1 }
+                    } });
                     break;
                 case ("GET", var history) when history == CoworkerApiV1.HistoryList(UserId):
+                    var appsForHistory = new[] { "Outlook", "Notepad", "Teams", "Word" };
                     var lines = new[] { "Let's meet at the office at noon. I'll bring the first draft.", "The design is ready. Could you send me your feedback by Friday?", "Add the notes from our call to the project plan.", "I sent the revised estimate to the team." };
-                    await Json(context, 200, new { transcriptions = lines.Select((text,i) => new { id = "sample-" + i, result = text, created_at = DateTime.UtcNow.AddMinutes(-8 - 41 * i).ToString("o") }) });
+                    await Json(context, 200, new { transcriptions = lines.Select((text,i) => new { id = "sample-" + i, result = text, active_app = appsForHistory[i], created_at = DateTime.UtcNow.AddMinutes(-8 - 41 * i - (i == 3 ? 1440 : 0)).ToString("o") }) });
                     break;
                 case ("GET", CoworkerApiV1.MeGet):
                     await Json(context, 200, new { id = UserId, email = Email, device_id = DeviceId, tested_typing_wpm = 40, first_name = "Alex", last_name = "Morgan" });

@@ -10,7 +10,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <StackPanel Grid.Row="0" Spacing="16" Padding="24,24,24,16">
+        <StackPanel Grid.Row="0" Spacing="16" Padding="24,14,24,16">
             <!-- View Toggle -->
             <Grid HorizontalAlignment="Center">
                 <Border CornerRadius="8" Background="{ThemeResource ControlFillColorDefaultBrush}"
