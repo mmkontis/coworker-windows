@@ -66,7 +66,7 @@ public partial class ApiService
 
         CheckOwner();
         wav.Position = 0;
-        using var content = new StreamContent(new IgnoreDisposeStream(wav));
+        using var content = new StreamContent(new IgnoreDisposeStream(wav) { IgnoreDispose = true });
         content.Headers.ContentType = new(audio.content_type);
         using var response = await RecordingStorage.PutAsync(address, content, ct);
         response.EnsureSuccessStatusCode();

@@ -46,7 +46,7 @@
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate>
                             <Button CornerRadius="14" Padding="16,14" BorderThickness="1" HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Stretch" Background="{ThemeResource DeskSurface}"
+                                    HorizontalContentAlignment="Stretch" Background="{ThemeResource DeskCard}"
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Click="OpenMeeting"
                                     AutomationProperties.AutomationId="{Binding Id}" AutomationProperties.Name="{Binding Name}">
                                 <StackPanel Spacing="7">
@@ -56,7 +56,9 @@
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                                             <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{Binding ClockVisibility}"/>
                                             <Ellipse Width="9" Height="9" Fill="#E04646" Visibility="{Binding LiveVisibility}"/>
-                                            <TextBlock Text="{Binding Badge}" Style="{StaticResource Hint}"/>
+                                            <TextBlock Text="Recording" Foreground="{ThemeResource SystemFillColorCriticalBrush}" FontSize="13"
+                                                       FontWeight="SemiBold" Visibility="{Binding LiveVisibility}"/>
+                                            <TextBlock Text="{Binding Badge}" Style="{StaticResource Hint}" Visibility="{Binding BadgeVisibility}"/>
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>

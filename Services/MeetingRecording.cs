@@ -73,7 +73,7 @@ internal sealed class MeetingRecording
         try
         {
             var take = _current = new Take(owner, title.Length > 0 ? title : "In-person meeting");
-            take.Writer = new WaveFileWriter(new IgnoreDisposeStream(take.Wav), take.Mic.WaveFormat);
+            take.Writer = new WaveFileWriter(new IgnoreDisposeStream(take.Wav) { IgnoreDispose = true }, take.Mic.WaveFormat);
             take.Mic.DataAvailable += (_, e) =>
             {
                 if (take.Lifetime.IsCancellationRequested) return;
