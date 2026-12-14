@@ -1,334 +1,265 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Coworker.Models;
 using Coworker.Services;
-using LiveChartsCore;
-using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
-using LiveChartsCore.SkiaSharpView.Painting.Effects;
-using SkiaSharp;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
+using System.Diagnostics;
+using System.Globalization;
+using Windows.UI;
 
 namespace Coworker.Pages;
 
 public sealed partial class AnalyticsPage : Page
 {
-    private DispatcherTimer? _timer;
-    private DateTime _testStartTime;
-    private bool _isTestRunning;
-    private int _selectedDays = 30;
-    private List<ApiService.DailyProductivityPoint> _dailyPoints = new();
+    private int _days = 30;
+    private int _request;
+    private DateTime? _marked;
+    private ApiService.ActivityReport? _report;
+    private int? _allTime;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly Stopwatch _clock = new();
+    private int? _speed;
+    private static readonly Brush Clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
     public AnalyticsPage()
     {
         InitializeComponent();
-        UpdateRangeButtons();
-        LoadSavedWpm();
-        Loaded += (_, _) => LoadAnalytics();
+        _timer.Tick += (_, _) => MeasureSpeed();
+        Loaded += (_, _) => Load();
+        Unloaded += (_, _) => { ++_request; _timer.Stop(); _clock.Reset(); };
+        ActualThemeChanged += (_, _) => { if (IsLoaded && _report != null) Draw(); };
     }
 
-    private void LoadSavedWpm()
+    protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        var wpm = AppSettings.Instance.TestedTypingWpm;
-        if (wpm is > 0)
-        {
-            SpeedValue.Text = wpm.Value.ToString();
-            FootnoteText.Text = $"Time saved is estimated using your tested typing speed of {wpm} words per minute.";
-        }
+        base.OnNavigatedTo(e);
+        if (e.Parameter is string key && DateTime.TryParseExact(key, "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) _marked = day;
     }
 
-    private async void LoadAnalytics()
-    {
-        ChartLoading.Visibility = Visibility.Visible;
-        ActivityChart.Visibility = Visibility.Collapsed;
-        ChartEmpty.Visibility = Visibility.Collapsed;
-
-        try
-        {
-            _dailyPoints = await ApiService.Shared.FetchDailyProductivity(_selectedDays);
-
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (_dailyPoints.Any(p => p.Words > 0))
-                {
-                    BuildChart();
-                    ActivityChart.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    ChartEmpty.Visibility = Visibility.Visible;
-                }
-                ChartLoading.Visibility = Visibility.Collapsed;
-                LoadSummaryCards();
-            });
-        }
-        catch
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                ChartLoading.Visibility = Visibility.Collapsed;
-                ChartEmpty.Visibility = Visibility.Visible;
-                LoadSummaryCards();
-            });
-        }
-    }
-
-    private void LoadSummaryCards()
-    {
-        var accentBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x19, 0x24, 0x73, 0xF2));
-        var secondaryBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x19, 0x4D, 0xD9, 0xFF));
-        var glowBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x19, 0xB3, 0xD9, 0xFF));
-        var accentFg = (SolidColorBrush)Application.Current.Resources["CwAccentBrush"];
-        var secondaryFg = (SolidColorBrush)Application.Current.Resources["CwSecondaryBrush"];
-        var glowFg = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xB3, 0xD9, 0xFF));
-
-        var totalWords = _dailyPoints.Sum(p => p.Words);
-        var totalTimeSaved = _dailyPoints.Sum(p => p.TimeSaved);
-        var avgWords = _dailyPoints.Count > 0 ? totalWords / _dailyPoints.Count : 0;
-        var bestDay = _dailyPoints.OrderByDescending(p => p.Words).FirstOrDefault();
-
-        var rangeLabel = _selectedDays switch { 7 => "7D", 30 => "30D", _ => "90D" };
-        var wpm = AppSettings.Instance.TestedTypingWpm;
-        var wpmText = wpm is > 0 ? $"At {wpm} WPM" : "At 40 WPM";
-
-        var bestDayValue = bestDay != null && bestDay.Words > 0 ? bestDay.Words.ToString("N0") : "—";
-        var bestDayHelper = bestDay != null && bestDay.Words > 0
-            ? bestDay.Date.ToString("MMM d") : "Your top day will show here";
-
-        var stats = new[]
-        {
-            new StatViewModel("\uE8F2", "WORDS", totalWords.ToString("N0"),
-                $"Avg {avgWords:N0}/day in {rangeLabel}", accentBg, accentFg),
-            new StatViewModel("\uE823", "TIME SAVED", FormatTime(totalTimeSaved),
-                wpmText, secondaryBg, secondaryFg),
-            new StatViewModel("\uE734", "BEST DAY", bestDayValue,
-                bestDayHelper, glowBg, glowFg),
-        };
-        StatsRepeater.ItemsSource = stats;
-    }
-
-    private void BuildChart()
-    {
-        var accentColor = new SKColor(0x24, 0x73, 0xF2);
-        var secondaryColor = new SKColor(0x4D, 0xD9, 0xFF);
-        var gray = new SolidColorPaint(new SKColor(0x8A, 0x90, 0xA2));
-        var separator = new SolidColorPaint(new SKColor(255, 255, 255, 16)) { StrokeThickness = 0.5f };
-
-        var wordValues = _dailyPoints.Select(p => (double)p.Words).ToArray();
-        // Real minutes — scaled by its own (right) axis, not faked onto the words axis.
-        var timeMinutes = _dailyPoints.Select(p => p.TimeSaved / 60.0).ToArray();
-
-        ActivityChart.XAxes = new Axis[]
-        {
-            new Axis
-            {
-                Labels = BuildSparseLabels(),
-                LabelsRotation = 0,
-                TextSize = 11,
-                LabelsPaint = gray,
-                SeparatorsPaint = null   // no vertical gridlines — cleaner
-            }
-        };
-
-        ActivityChart.YAxes = new Axis[]
-        {
-            // 0 — Words (left)
-            new Axis
-            {
-                TextSize = 11,
-                LabelsPaint = gray,
-                SeparatorsPaint = separator,
-                MinLimit = 0,
-                Position = LiveChartsCore.Measure.AxisPosition.Start
-            },
-            // 1 — Time saved (right), labelled in real time units so it's readable:
-            // minutes under an hour, hours (e.g. 1.5h) above.
-            new Axis
-            {
-                TextSize = 11,
-                LabelsPaint = gray,
-                SeparatorsPaint = null,
-                MinLimit = 0,
-                Position = LiveChartsCore.Measure.AxisPosition.End,
-                Labeler = m => m >= 60 ? $"{m / 60.0:0.#}h" : $"{m:0}m"
-            }
-        };
-
-        ActivityChart.Series = new ISeries[]
-        {
-            new ColumnSeries<double>
-            {
-                Values = timeMinutes,
-                Name = "Time Saved",
-                ScalesYAt = 1,
-                Fill = new SolidColorPaint(secondaryColor.WithAlpha(90)),
-                Stroke = null,
-                MaxBarWidth = 12,
-                Rx = 4,
-                Ry = 4,
-                Padding = 2
-            },
-            new LineSeries<double>
-            {
-                Values = wordValues,
-                Name = "Words",
-                ScalesYAt = 0,
-                Stroke = new SolidColorPaint(accentColor) { StrokeThickness = 2.5f },
-                Fill = new SolidColorPaint(accentColor.WithAlpha(40)),
-                GeometrySize = 6,
-                GeometryStroke = new SolidColorPaint(accentColor) { StrokeThickness = 2 },
-                GeometryFill = new SolidColorPaint(accentColor),
-                LineSmoothness = 0.65,
-                // Don't clip the markers to the plot area — the dots that sit on the
-                // X axis (value 0) were getting cut in half at the bottom edge.
-                ClippingMode = LiveChartsCore.Measure.ClipMode.None
-            }
-        };
-    }
-
-    // ~7 labels max; the month name shows only when it changes (e.g. "May 22",
-    // then "26", "30", "Jun 3", "7" …) instead of repeating "May" on every tick.
-    private string[] BuildSparseLabels()
-    {
-        int n = _dailyPoints.Count;
-        if (n == 0) return Array.Empty<string>();
-        int step = Math.Max(1, (int)Math.Ceiling(n / 7.0));
-        string? lastMonth = null;
-        var labels = new string[n];
-        for (int i = 0; i < n; i++)
-        {
-            if (i % step != 0) { labels[i] = ""; continue; }
-            var d = _dailyPoints[i].Date;
-            var month = d.ToString("MMM");
-            labels[i] = month != lastMonth ? d.ToString("MMM d") : d.Day.ToString();
-            lastMonth = month;
-        }
-        return labels;
-    }
-
+    private void OnBack(object sender, RoutedEventArgs e) => NavigationService.Shared.Navigate(AppTab.Home);
+    private void OnRefresh(object sender, RoutedEventArgs e) => Load();
     private void OnRangeClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string tag && int.TryParse(tag, out var days))
+        if (sender is Button { Tag: string tag } && int.TryParse(tag, out var days) && days != _days)
         {
-            _selectedDays = days;
-            UpdateRangeButtons();
-            ChartSubtitle.Text = days switch { 7 => "Last 7 Days", 30 => "Last 30 Days", _ => "Last 90 Days" };
-            LoadAnalytics();
+            _days = days;
+            Load();
         }
     }
 
-    private void UpdateRangeButtons()
+    private void HighlightRange()
     {
-        var accentBrush = (SolidColorBrush)Application.Current.Resources["CwAccentBrush"];
-        var transparentBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-
-        Range7D.Background = _selectedDays == 7 ? accentBrush : transparentBrush;
-        Range30D.Background = _selectedDays == 30 ? accentBrush : transparentBrush;
-        Range90D.Background = _selectedDays == 90 ? accentBrush : transparentBrush;
-
-        Range7D.Foreground = _selectedDays == 7
-            ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF))
-            : (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        Range30D.Foreground = _selectedDays == 30
-            ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF))
-            : (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        Range90D.Foreground = _selectedDays == 90
-            ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF))
-            : (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        foreach (var b in new[] { Range7D, Range30D, Range90D })
+        {
+            bool selected = b.Tag?.ToString() == _days.ToString();
+            b.Background = selected ? (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"] : Clear;
+            b.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            AutomationProperties.SetItemStatus(b, selected ? "Selected" : "");
+        }
     }
 
-    private void OnBackToDashboard(object sender, RoutedEventArgs e)
+    private async void Load()
     {
-        var mainWindow = App.MainWindow as MainWindow;
-        mainWindow?.NavigateTo(AppTab.Home);
+        int request = ++_request;
+        EndTest();
+        HighlightRange();
+        _report = null;
+        Status.Visibility = Visibility.Visible;
+        Status.Text = "Loading analytics…";
+        ReportPanel.Visibility = Visibility.Collapsed;
+        try
+        {
+            var daily = ApiService.Shared.FetchActivity(_days);
+            var total = ApiService.Shared.FetchLifetimeWords();
+            await Task.WhenAll(daily, total);
+            if (request != _request) return;
+            _report = await daily;
+            _allTime = await total;
+            if (!_report.Points.Any(day => day.Words > 0))
+            {
+                _report = null;
+                Status.Text = "No dictations in this period. Choose another range or start dictating.";
+                return;
+            }
+            Status.Visibility = Visibility.Collapsed;
+            Draw();
+            ReportPanel.Visibility = Visibility.Visible;
+        }
+        catch (ApiException)
+        {
+            if (request == _request) Status.Text = "Couldn’t load your activity. Check your connection and refresh.";
+        }
     }
 
-    private void OnToggleSpeedTest(object sender, RoutedEventArgs e)
+    private double Seconds(ApiService.DailyProductivityPoint day) =>
+        AppSettings.Instance.TestedTypingWpm is int speed && speed > 0 ? day.Words * 60d / speed : day.TimeSaved;
+
+    private void Draw()
     {
-        if (_isTestRunning) StopTest();
-        else StartTest();
+        if (_report is not { } report) return;
+        HighlightRange();
+        var days = report.Points;
+        int total = days.Sum(day => day.Words);
+        int speed = AppSettings.Instance.TestedTypingWpm ?? report.Wpm;
+        WordPeriod.Text = TimePeriod.Text = $"Last {_days} days";
+        WordsValue.Text = total.ToString("N0");
+        Average.Text = $"{(double)total / _days:N0} a day";
+        TimeValue.Text = FormatTime(days.Sum(Seconds));
+        SpeedNote.Text = $"At {speed} wpm";
+        LifetimeValue.Text = _allTime is int n ? Math.Max(n,total).ToString("N0") : "Unavailable";
+        DrawDays(days);
+        DrawApps(report.Apps);
     }
 
-    private void StartTest()
+    private void DrawDays(List<ApiService.DailyProductivityPoint> days)
     {
-        _isTestRunning = true;
+        var best = days.MaxBy(day => day.Words)!;
+        var accent = (Brush)Application.Current.Resources["DeskChart"];
+        var bars = new List<Border>();
+        var buttons = new List<Button>();
+        void Read(ApiService.DailyProductivityPoint? hover = null)
+        {
+            var day = hover ?? days.FirstOrDefault(d => d.Date == _marked) ?? best;
+            var value = day.Words == 0 ? "Nothing dictated" : $"{day.Words:N0} words · {FormatTime(Seconds(day))} saved";
+            Readout.Text = $"{day.Date:ddd, MMM d}    {value}";
+            for (int j = 0; j < bars.Count; ++j)
+            {
+                bars[j].Opacity = days[j] == day ? 1 : days[j].Date == _marked ? .75 : .24;
+                AutomationProperties.SetItemStatus(buttons[j], days[j].Date == _marked ? "Selected" : "");
+            }
+        }
+        Bars.Children.Clear();
+        Bars.ColumnDefinitions.Clear();
+        Bars.ColumnSpacing = _days > 30 ? 2 : 5;
+        for (int i = 0; i < days.Count; ++i)
+        {
+            var day = days[i];
+            Bars.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var bar = new Border { Background = accent, MaxWidth = 34, CornerRadius = new CornerRadius(_days > 30 ? 2 : 4),
+                Height = Math.Max(2, 148d * day.Words / best.Words), VerticalAlignment = VerticalAlignment.Bottom };
+            var box = new Grid { Height = 171, HorizontalAlignment = HorizontalAlignment.Stretch };
+            box.Children.Add(bar);
+            if (day == best && _days <= 30)
+                box.Children.Add(new TextBlock { Text = "Best", FontSize = 10, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center });
+            var button = new Button { Content = box, Background = Clear, BorderThickness = new Thickness(0),
+                MinWidth = 0, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(button, $"{day.Date:D}, {day.Words:N0} words, {FormatTime(Seconds(day))} saved");
+            AutomationProperties.SetAutomationId(button, $"chart-day-{i}");
+            button.PointerEntered += (_, _) => Read(day);
+            button.PointerExited += (_, _) => Read();
+            button.GotFocus += (_, _) => Read(day);
+            button.LostFocus += (_, _) => Read();
+            button.Click += (_, _) => { _marked = day.Date == _marked ? null : day.Date; Read(); };
+            Grid.SetColumn(button, i);
+            bars.Add(bar);
+            buttons.Add(button);
+            Bars.Children.Add(button);
+        }
+        Read();
+        Ticks.ColumnDefinitions.Clear();
+        Ticks.Children.Clear();
+        int tickCount = Math.Min(days.Count, _days == 7 ? 7 : 6);
+        for (int i=0; i<tickCount; ++i)
+        {
+            Ticks.ColumnDefinitions.Add(new ColumnDefinition());
+            int index = (int)Math.Round(i * (days.Count - 1d) / Math.Max(1, tickCount-1));
+            var text = new TextBlock { Text = days[index].Date.ToString("MMM d"), FontSize = 12, Opacity = .72,
+                HorizontalAlignment = i==0 ? HorizontalAlignment.Left : i==tickCount-1 ? HorizontalAlignment.Right : HorizontalAlignment.Center };
+            Grid.SetColumn(text, i);
+            Ticks.Children.Add(text);
+        }
+    }
+
+    private void DrawApps(List<ApiService.AppActivity> apps)
+    {
+        AppRows.Children.Clear();
+        ByApp.Visibility = apps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        int total = apps.Sum(app => app.Words);
+        var colors = new[] { 0x2F9F81, 0x75849B, 0xECC139, 0x6868DD, 0x488CE2 };
+        foreach (var app in apps)
+        {
+            int index = AppRows.Children.Count;
+            int color = colors[index % colors.Length];
+            var brush = new SolidColorBrush(Color.FromArgb(255,(byte)(color >> 16),(byte)(color >> 8),(byte)color));
+            var row = new Grid { ColumnSpacing = 14, MinHeight = 40 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1,GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(114) });
+            var title = app.Name ?? "Unknown app";
+            row.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            var track = new Grid { Height = 5, VerticalAlignment = VerticalAlignment.Center,
+                Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"], CornerRadius = new CornerRadius(3) };
+            track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(app.Words,GridUnitType.Star) });
+            track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(apps[0].Words-app.Words,GridUnitType.Star) });
+            track.Children.Add(new Border { Background = brush, CornerRadius = new CornerRadius(3) });
+            Grid.SetColumn(track, 1);
+            row.Children.Add(track);
+            string value = $"{app.Words:N0} · {100d * app.Words / total:N0}%";
+            var note = new TextBlock { Text = value, FontSize = 13, Opacity = .75, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            Grid.SetColumn(note,2);
+            row.Children.Add(note);
+            var button = new Button { Content = row, Background = Clear, Padding = new Thickness(14,0,14,0),
+                BorderThickness = new Thickness(0,index==0 ? 0 : 1,0,0), BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetAutomationId(button,$"usage-{index}");
+            AutomationProperties.SetName(button,$"{title} · {value}");
+            if (app.Name is string appName)
+                button.Click += (_, _) => NavigationService.Shared.Navigate(AppTab.History, context: appName);
+            else button.IsEnabled = false;
+            AppRows.Children.Add(button);
+        }
+    }
+
+    private void OnSpeed(object sender, RoutedEventArgs e)
+    {
+        if (SpeedTestArea.Visibility == Visibility.Visible) { EndTest(); return; }
+        SpeedInput.Text = "";
         SpeedTestArea.Visibility = Visibility.Visible;
-        SpeedTestInput.Text = "";
-        SpeedValue.Text = "--";
-        TimerText.Text = "Time: 0s";
-        WordCountText.Text = "Words: 0";
-        SpeedTestButtonText.Text = "Stop Test";
-        SpeedTestIcon.Glyph = "\uE71A";
-        SpeedTestInput.Focus(FocusState.Programmatic);
+        MeasureSpeed();
+        SpeedInput.Focus(FocusState.Programmatic);
     }
 
-    private void StopTest()
+    private void OnCancel(object sender, RoutedEventArgs e) => EndTest();
+    private void EndTest()
     {
-        _isTestRunning = false;
-        var finalWpm = SpeedValue.Text;
-        _timer?.Stop();
-        _timer = null;
+        _timer.Stop();
+        _clock.Reset();
         SpeedTestArea.Visibility = Visibility.Collapsed;
-        SpeedTestButtonText.Text = "Test Your Speed";
-        SpeedTestIcon.Glyph = "\uE768";
-
-        if (int.TryParse(finalWpm, out var wpm) && wpm > 0)
-        {
-            var settings = AppSettings.Instance;
-            settings.TestedTypingWpm = wpm;
-            settings.Save();
-            FootnoteText.Text = $"Time saved is estimated using your tested typing speed of {wpm} words per minute.";
-            LoadAnalytics();
-        }
     }
 
-    private void OnSpeedTestInput(object sender, TextChangedEventArgs e)
+    private void OnSpeedInput(object sender, TextChangedEventArgs e)
     {
-        if (!_isTestRunning) return;
-        var text = SpeedTestInput.Text;
-
-        if (text.Length == 1 && _timer == null)
-        {
-            _testStartTime = DateTime.Now;
-            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-            _timer.Tick += (_, _) => UpdateTimer();
-            _timer.Start();
-        }
-
-        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-        WordCountText.Text = $"Words: {words}";
-        UpdateWpm(words);
+        if (!IsLoaded || SpeedTestArea.Visibility != Visibility.Visible) return;
+        if (!_clock.IsRunning && SpeedInput.Text.Trim().Length > 0) { _clock.Start(); _timer.Start(); }
+        MeasureSpeed();
     }
 
-    private void UpdateTimer()
+    private void MeasureSpeed()
     {
-        var elapsed = (DateTime.Now - _testStartTime).TotalSeconds;
-        TimerText.Text = $"Time: {(int)elapsed}s";
-        var words = SpeedTestInput.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-        UpdateWpm(words);
+        int words = SpeedInput.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        _speed = _clock.Elapsed.TotalSeconds >= 3 && words > 0 ? (int)Math.Round(words / _clock.Elapsed.TotalMinutes) : null;
+        UseSpeed.IsEnabled = _speed is > 0;
+        SpeedReadout.Text = $"{_clock.Elapsed.TotalSeconds:0}s · {words} words" + (_speed is int n ? $" · {n} wpm" : "");
     }
 
-    private void UpdateWpm(int words)
+    private void OnUseSpeed(object sender, RoutedEventArgs e)
     {
-        var elapsed = (DateTime.Now - _testStartTime).TotalMinutes;
-        if (elapsed > 0.05)
-        {
-            var wpm = (int)(words / elapsed);
-            SpeedValue.Text = wpm.ToString();
-        }
+        if (_speed is not > 0) return;
+        AppSettings.Instance.TestedTypingWpm = _speed;
+        AppSettings.Instance.Save();
+        EndTest();
+        Draw();
     }
 
     private static string FormatTime(double seconds)
     {
-        var hours = (int)seconds / 3600;
-        var minutes = (int)seconds / 60 % 60;
-        var secs = (int)seconds % 60;
-        if (hours > 0) return $"{hours}h {minutes}m";
-        if (minutes > 0) return $"{minutes}m {secs:D2}s";
-        return $"{secs}s";
+        var t = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" :
+            t.TotalMinutes >= 1 ? $"{t.Minutes}m {t.Seconds}s" : $"{t.Seconds}s";
     }
 }
-
-public record StatViewModel(
-    string Icon, string Label, string Value, string Helper,
-    SolidColorBrush IconBackground, SolidColorBrush IconForeground);

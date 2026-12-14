@@ -41,12 +41,14 @@ public sealed partial class PlaybooksPage : Page
         var viewModels = filtered
             .OrderByDescending(p => p.UpdatedAt)
             .Select(p => new PlaybookViewModel(p.Id, p.Title, p.Category, p.Content,
-                p.CreatedAt.ToString("MMM d, yyyy")))
+                p.UpdatedAt == default ? "" : p.UpdatedAt.ToString("MMM d, yyyy"),
+                p.ExampleCount == 1 ? "1 example" : $"{p.ExampleCount:N0} examples"))
             .ToList();
 
         PlaybooksRepeater.ItemsSource = viewModels;
 
-        var hasItems = viewModels.Count > 0;
+        var hasItems = _allPlaybooks.Count > 0;
+        NoMatches.Visibility = hasItems && viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         MainContent.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -167,4 +169,4 @@ public sealed partial class PlaybooksPage : Page
     }
 }
 
-public record PlaybookViewModel(string Id, string Title, string Category, string Content, string FormattedDate);
+public record PlaybookViewModel(string Id, string Title, string Category, string Content, string FormattedDate, string Examples);

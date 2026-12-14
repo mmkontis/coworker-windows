@@ -57,7 +57,7 @@ public sealed partial class DictionaryPage : Page
     {
         SubtitleText.Text = _entries.Count == 0
             ? "Custom words and replacements for cleaner dictation."
-            : $"{_entries.Count} custom entries ready for transcription and text expansion.";
+            : _entries.Count == 1 ? "1 word or phrase" : $"{_entries.Count:N0} words and phrases";
     }
 
     private void RenderEntries()
@@ -83,7 +83,7 @@ public sealed partial class DictionaryPage : Page
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(24, 20, 24, 12) };
         header.Children.Add(new TextBlock
         {
-            Text = "Dictionary Entries", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Text = "All words", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
         });
         header.Children.Add(new TextBlock
@@ -264,7 +264,7 @@ public sealed partial class DictionaryPage : Page
         _addFormVisible = false;
         AddFormPanel.Visibility = Visibility.Collapsed;
         AddIcon.Glyph = "\uE710";
-        AddText.Text = "Add Entry";
+        AddText.Text = "Add word";
     }
 
     private async void OnSaveEntry(object sender, RoutedEventArgs e)

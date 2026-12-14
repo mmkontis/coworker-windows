@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Services\ActivityPeriod.cs" Link="Core\ActivityPeriod.cs" />
     <Compile Include="..\..\Paste\DictationPolicy.cs" Link="Core\DictationPolicy.cs" />
     <Compile Include="..\..\Paste\PasteReceipt.cs" Link="Core\PasteReceipt.cs" />
     <Compile Include="..\..\Paste\DictationTextRules.cs" Link="Core\DictationTextRules.cs" />

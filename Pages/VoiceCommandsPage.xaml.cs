@@ -107,9 +107,7 @@ public sealed partial class VoiceCommandsPage : Page
         RowsRepeater.Visibility = state == PageState.List ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void UpdateSubtitle() => SubtitleText.Text = _commands.Count == 0
-        ? "Create voice commands that trigger actions when you speak."
-        : $"{_commands.Count} command{(_commands.Count == 1 ? "" : "s")} configured.";
+    private void UpdateSubtitle() => SubtitleText.Text = "Say a phrase at the start of a dictation to run an action.";
 
     private async void OnRetryClick(object sender, RoutedEventArgs e)
     {

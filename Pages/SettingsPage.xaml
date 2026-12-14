@@ -34,7 +34,7 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="1" AutomationProperties.AutomationId="settings-scroll" VerticalScrollBarVisibility="Auto">
             <StackPanel Padding="24" Spacing="32">
 
                 <!-- Permissions: Windows only gates the microphone; the Mac's Contacts, Accessibility

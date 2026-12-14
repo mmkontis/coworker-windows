@@ -169,7 +169,8 @@ internal sealed class FakeServer : IDisposable
                 case ("GET", var history) when history == CoworkerApiV1.HistoryList(UserId):
                     var appsForHistory = new[] { "Outlook", "Notepad", "Teams", "Word" };
                     var lines = new[] { "Let's meet at the office at noon. I'll bring the first draft.", "The design is ready. Could you send me your feedback by Friday?", "Add the notes from our call to the project plan.", "I sent the revised estimate to the team." };
-                    await Json(context, 200, new { transcriptions = lines.Select((text,i) => new { id = "sample-" + i, result = text, active_app = appsForHistory[i], created_at = DateTime.UtcNow.AddMinutes(-8 - 41 * i - (i == 3 ? 1440 : 0)).ToString("o") }) });
+                    await Json(context, 200, new { transcriptions = lines.Select((text,i) => new { id = "sample-" + i, result = text, active_app = appsForHistory[i], created_at = DateTime.UtcNow.AddMinutes(-8 - 41 * i - (i == 3 ? 1440 : 0)).ToString("o") })
+                        .Where(item => string.IsNullOrEmpty(request.QueryString["app"]) || item.active_app == request.QueryString["app"]) });
                     break;
                 case ("GET", CoworkerApiV1.MeGet):
                     await Json(context, 200, new { id = UserId, email = Email, device_id = DeviceId, tested_typing_wpm = 40, first_name = "Alex", last_name = "Morgan" });

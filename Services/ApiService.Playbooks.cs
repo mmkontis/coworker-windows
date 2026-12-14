@@ -46,7 +46,7 @@ public partial class ApiService
             TriggerPhrases = triggers,
             ExampleCount = p.ExampleCount ?? 0,
             CreatedAt = DateTime.TryParse(p.CreatedAt, out var ca) ? ca : DateTime.Now,
-            UpdatedAt = DateTime.TryParse(p.UpdatedAt, out var ua) ? ua : DateTime.Now,
+            UpdatedAt = DateTime.TryParse(p.UpdatedAt, out var ua) ? ua : default,
         };
     }
 

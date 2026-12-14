@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Coworker.Models;
 
 namespace Coworker.Services;
 
@@ -57,26 +58,40 @@ public partial class ApiService
     {
         try
         {
-            var day = await _api.GetAsync<DailyProductivityResponse>($"{CoworkerApiV1.AnalyticsDaily}?days=1");
+            var day = await _api.GetAsync<DailyProductivityResponse>(ActivityPeriod.Path(1, TimeZoneInfo.Local.Id));
             return day.Apps?.Sum(app => app.Takes);
         }
         catch (ApiException) { return null; }
     }
 
     public async Task<List<DailyProductivityPoint>> FetchDailyProductivity(int days = 30)
+        => (await FetchActivity(days)).Points;
+
+    public record AppActivity(string? Name, int Words, int Takes);
+    public record ActivityReport(List<DailyProductivityPoint> Points, List<AppActivity> Apps, int Wpm);
+
+    public async Task<int?> FetchLifetimeWords()
     {
-        days = Math.Clamp(days, 1, 90);
-        var result = await _api.GetAsync<DailyProductivityResponse>($"{CoworkerApiV1.AnalyticsDaily}?days={days}");
+        try { return (await _api.GetAsync<DashboardStatsResponse>(CoworkerApiV1.StatsDashboard)).TotalWords; }
+        catch (ApiException) { return null; }
+    }
 
-        double typingWpm = result.TestedTypingWpm is > 0 ? result.TestedTypingWpm.Value : 40.0;
-
-        return result.Points?.Select(d =>
+    public async Task<ActivityReport> FetchActivity(int days)
+    {
+        var result = await _api.GetAsync<DailyProductivityResponse>(ActivityPeriod.Path(days, TimeZoneInfo.Local.Id));
+        int? local = AppSettings.Instance.TestedTypingWpm;
+        int speed = local is > 0 ? local.Value : result.TestedTypingWpm is > 0 ? result.TestedTypingWpm.Value : 40;
+        var points = new List<DailyProductivityPoint>();
+        foreach (var day in result.Points ?? new())
         {
-            var date = DateTime.TryParse(d.Date, out var dt) ? dt : DateTime.Now;
-            var words = d.Words ?? 0;
-            var timeSaved = d.TimeSaved ?? (words / typingWpm * 60.0);
-            return new DailyProductivityPoint(date, words, timeSaved);
-        }).ToList() ?? new();
+            if (!ActivityPeriod.TryDate(day.Date, out var date)) continue;
+            int words = Math.Max(0, day.Words ?? 0);
+            double saved = ActivityPeriod.Seconds(words, day.TimeSaved, local, speed);
+            points.Add(new DailyProductivityPoint(date, words, saved));
+        }
+        var apps = (result.Apps ?? new()).Where(a => a.Words > 0).OrderByDescending(a => a.Words)
+            .Select(a => new AppActivity(string.IsNullOrWhiteSpace(a.App) ? null : a.App.Trim(), a.Words, a.Takes)).ToList();
+        return new ActivityReport(points.OrderBy(p => p.Date).ToList(), apps, speed);
     }
 
     private record DashboardStatsResponse(
@@ -92,7 +107,8 @@ public partial class ApiService
         [property: JsonPropertyName("apps")] List<DailyAppDto>? Apps,
         [property: JsonPropertyName("tested_typing_wpm")] int? TestedTypingWpm);
 
-    private record DailyAppDto([property: JsonPropertyName("takes")] int Takes);
+    private record DailyAppDto([property: JsonPropertyName("takes")] int Takes,
+        [property: JsonPropertyName("app")] string? App, [property: JsonPropertyName("words")] int Words);
 
     private record DailyProductivityDto(
         [property: JsonPropertyName("date")] string? Date,

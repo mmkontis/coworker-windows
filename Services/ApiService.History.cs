@@ -5,12 +5,13 @@ namespace Coworker.Services;
 
 public partial class ApiService
 {
-    public async Task<List<TranscriptionHistoryItem>> GetTranscriptionHistory(int limit = 100, int offset = 0)
+    public async Task<List<TranscriptionHistoryItem>> GetTranscriptionHistory(int limit = 100, int offset = 0, string? app = null)
     {
         var userId = SessionService.Shared.UserId;
         if (string.IsNullOrEmpty(userId)) userId = (await GetUserMe()).Id;
 
         var path = $"{CoworkerApiV1.HistoryList(userId)}?limit={limit}&offset={offset}";
+        if (!string.IsNullOrWhiteSpace(app)) path += "&app=" + Uri.EscapeDataString(app);
         var response = await _api.GetAsync<TranscriptionHistoryResponse>(path);
 
         return response.Transcriptions?.Select(t => new TranscriptionHistoryItem
