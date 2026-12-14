@@ -16,12 +16,13 @@
 
             <controls:Sidebar x:Name="Sidebar" />
 
-            <Grid Grid.Column="1" Margin="0,5,5,5" CornerRadius="16" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+            <Grid x:Name="PageHost" Grid.Column="1" Margin="0,5,5,5" CornerRadius="16" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="32" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Frame x:Name="ContentFrame" Grid.Row="1" />
+                <Frame x:Name="ContentFrame" Grid.Row="1" HorizontalContentAlignment="Stretch"
+                       VerticalContentAlignment="Stretch" HorizontalAlignment="Stretch" />
             </Grid>
         </Grid>
 

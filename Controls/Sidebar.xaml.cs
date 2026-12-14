@@ -375,8 +375,9 @@ public sealed partial class Sidebar : UserControl
         var email = Email;
         if (string.IsNullOrEmpty(email)) return;   // signed out: the window shows the sign-in screen instead
 
-        AvatarInitial.Text = email[..1].ToUpperInvariant();
         UserName.Text = AppSettings.Instance.UserFullName is { Length: > 0 } name ? name : SidebarModel.DisplayName(email);
+        var initial = UserName.Text.Trim();
+        AvatarInitial.Text = (initial.Length == 0 ? email : initial)[..1].ToUpperInvariant();
         ShowAvatarPhoto(AppSettings.Instance.UserPhotoUrl);
         // The Mac lists the internal tabs behind "More" only for one account.
         Rebuild();

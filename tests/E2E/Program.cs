@@ -73,7 +73,7 @@ internal static class Program
             await Task.Delay(TimeSpan.FromSeconds(3));   // let the dictionary and model list load
 
             Screenshot(Path.Combine(outDir, "coworker-desktop.png"));
-            Capture.Element(appWindow).ToFile(Path.Combine(outDir, "coworker-home.png"));
+            CaptureHome(appWindow, outDir);
             using var notepad = NotepadTarget.Launch();
             foreach (var testCase in Cases)
             {
@@ -207,7 +207,6 @@ internal static class Program
     }
 
     /// Completed setup, with no account. Exercise the real email and code controls before dictating.
-    /// credential store on first read (SettingsStore.TryRead), as it does for an install from before that store.
     private static void WriteFirstRunSettings(string dataDir)
     {
         Directory.CreateDirectory(dataDir);
@@ -225,6 +224,28 @@ internal static class Program
         };
         File.WriteAllText(Path.Combine(dataDir, "settings.json"), settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(dataDir, "debug.flag"), "end-to-end test");   // turns on debug.log
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out Bounds bounds, int length);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Bounds { public int Left, Top, Right, Bottom; }
+
+    private static void CaptureHome(Window window, string output)
+    {
+        var rect = window.BoundingRectangle;
+        if (DwmGetWindowAttribute(new IntPtr(window.Properties.NativeWindowHandle.Value), 9, out var b, 16) == 0 &&
+            b.Right > b.Left && b.Bottom > b.Top)
+            rect = System.Drawing.Rectangle.FromLTRB(b.Left, b.Top, b.Right, b.Bottom);
+        Capture.Rectangle(rect).ToFile(Path.Combine(output, "coworker-home.png"));
+        Console.WriteLine($"Visible Coworker frame {rect.Width} x {rect.Height}");
+        foreach (var id in new[] { "home-refresh", "home-shortcuts", "home-history", "home-copy-0" })
+        {
+            var control = window.FindFirstDescendant(cf => cf.ByAutomationId(id));
+            if (control == null || control.IsOffscreen || !rect.Contains(control.BoundingRectangle))
+                throw new InvalidOperationException($"Home layout clipped or missing {id}");
+        }
     }
 
     // A localhost-only simulated challenge, regenerated on each test process.

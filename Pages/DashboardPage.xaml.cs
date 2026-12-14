@@ -28,8 +28,20 @@ public sealed partial class DashboardPage : Page
         InitializeComponent();
         DictateKey.ShortcutRecorded += key => SaveKeys(key, _settings.ChatShortcut);
         ChatKey.ShortcutRecorded += key => SaveKeys(_settings.DictationShortcut, key);
-        Loaded += (_, _) => { ShowKeys(); ShowTip(); Refresh(); };
+        HomeViewport.SizeChanged += (_, e) => FitColumn(e.NewSize.Width);
+        Loaded += (_, _) => { FitColumn(HomeViewport.ActualWidth); ShowKeys(); ShowTip(); Refresh(); };
         Unloaded += (_, _) => ++_request;
+    }
+
+    // Use the page viewport, excluding the sidebar. A max-width child of a ScrollViewer
+    // can otherwise be centered twice when the window opens from the sign-in page.
+    private void FitColumn(double viewport)
+    {
+        if (viewport <= 0) return;
+        var width = Math.Clamp(viewport - (viewport >= 840 ? 64 : 32), 0, 920);
+        var inset = Math.Floor((viewport - width) / 2);
+        HomeColumn.Width = width;
+        HomeColumn.Margin = new Thickness(inset, 0, 0, 0);
     }
 
     private void ShowKeys()
@@ -140,6 +152,7 @@ public sealed partial class DashboardPage : Page
                 var time = new TextBlock { Text = item.Timestamp.ToLocalTime().ToString("t"), FontSize = 12, Opacity = .65, VerticalAlignment = VerticalAlignment.Center };
                 var copy = new Button { Content = new FontIcon { Glyph = "\uE8C8", FontSize = 14 }, CornerRadius = new CornerRadius(8), Padding = new Thickness(7) };
                 AutomationProperties.SetName(copy, "Copy transcription");
+                AutomationProperties.SetAutomationId(copy, "home-copy-" + RecentRows.Children.Count);
                 ToolTipService.SetToolTip(copy, "Copy");
                 copy.Click += (_, _) => copy.Content = ClipboardWriter.SetText(item.Text) ? "Copied" : "Try again";
                 Grid.SetColumn(text, 1); Grid.SetColumn(time, 2); Grid.SetColumn(copy, 3);
