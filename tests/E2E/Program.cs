@@ -320,11 +320,16 @@ internal static class Program
         await Open("shortcut-editor","shortcut-editor");
         await Open("shortcut-editor","shortcut-closed");
         await Open("nav-Settings","settings");
-        foreach (var section in new[] { "language", "paste", "permissions", "general", "audio", "about" })
+        if ((await Find("settings-title")).Name != "Shortcuts")
+            throw new InvalidOperationException("Settings did not open on Shortcuts");
+        foreach (var (section, heading) in new[] { ("language","Language & translation"), ("paste","Paste & Auto-Enter"),
+            ("permissions","Permissions"), ("general","General"), ("audio","Audio quality"), ("about","About & diagnostics") })
         {
             await Open("settings-" + section, "settings-" + section);
-            var view = (await Find("settings-scroll")).Patterns.Scroll;
-            if (view.IsSupported && view.Pattern.VerticallyScrollable.Value)
+            if ((await Find("settings-title")).Name != heading)
+                throw new InvalidOperationException($"Expected Settings section {heading}");
+            var view = window.FindFirstDescendant(cf => cf.ByAutomationId("settings-scroll"))?.Patterns.Scroll;
+            if (view != null && view.IsSupported && view.Pattern.VerticallyScrollable.Value)
             {
                 view.Pattern.SetScrollPercent(-1, 100);
                 await Task.Delay(600);

@@ -36,7 +36,7 @@
         </Grid>
         <Grid Grid.Column="1">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <TextBlock x:Name="CategoryTitle" Margin="24,14,24,16" FontSize="26" FontWeight="Bold" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock x:Name="CategoryTitle" AutomationProperties.AutomationId="settings-title" Margin="24,14,24,16" FontSize="26" FontWeight="Bold" AutomationProperties.HeadingLevel="Level1"/>
             <ScrollViewer Grid.Row="1" x:Name="CategoryScroll" AutomationProperties.AutomationId="settings-scroll" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="Sections" Padding="24,0,24,32" Spacing="24">
                 <!-- Permissions: Windows only gates the microphone; the Mac's Contacts, Accessibility

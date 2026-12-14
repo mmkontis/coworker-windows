@@ -62,8 +62,8 @@
                                     <TextBlock Grid.Column="2" Text="{Binding Examples}" FontSize="13" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <TextBlock Grid.Column="3" Text="{Binding FormattedDate}" FontSize="13" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <Button Click="OnEditPlaybook" Tag="{Binding Id}" AutomationProperties.Name="Edit playbook" ToolTipService.ToolTip="Edit" Style="{StaticResource SubtleButtonStyle}"><FontIcon Glyph="&#xE70F;" FontSize="14"/></Button>
-                                        <Button Click="OnDeletePlaybook" Tag="{Binding Id}" AutomationProperties.Name="Delete playbook" ToolTipService.ToolTip="Delete" Style="{StaticResource SubtleButtonStyle}"><FontIcon Glyph="&#xE74D;" FontSize="14"/></Button>
+                                        <Button Click="OnEditPlaybook" Tag="{Binding Id}" AutomationProperties.Name="Edit playbook" ToolTipService.ToolTip="Edit" Padding="8" CornerRadius="7" BorderThickness="0" Background="Transparent"><FontIcon Glyph="&#xE70F;" FontSize="14"/></Button>
+                                        <Button Click="OnDeletePlaybook" Tag="{Binding Id}" AutomationProperties.Name="Delete playbook" ToolTipService.ToolTip="Delete" Padding="8" CornerRadius="7" BorderThickness="0" Background="Transparent"><FontIcon Glyph="&#xE74D;" FontSize="14"/></Button>
                                     </StackPanel>
                                 </Grid>
                             </Border>
