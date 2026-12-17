@@ -21,7 +21,7 @@ namespace Coworker.E2E;
 internal static class Program
 {
     /// <param name="Translate">Held with the Translate shortcut: the start message must ask for English.</param>
-    private sealed record Case(string Name, string Before, string Clip, string Transcript, string Expected, bool Translate = false);
+    private sealed record Case(string Name, string Before, string Clip, string Transcript, string Expected, bool Translate = false, bool SwitchWindow = false);
 
     // Each transcript is what the clip says, as the server would write it. The expected text is what the
     // user must see in Notepad after the app pasted it (sentence rules: Paste\DictationTextRules.cs).
@@ -31,6 +31,7 @@ internal static class Program
         new("Middle of a sentence", "Meet me at the ", "office-at-noon.wav", "Office at noon.", "Meet me at the office at noon."),
         new("Consecutive dictation", "Meet me at the", "office-at-noon.wav", "Office at noon.", "Meet me at the office at noon."),
         new("After a sentence end", "Done.", "next-step.wav", "Next step.", "Done. Next step."),
+        new("Switch windows before release", "", "office-at-noon.wav", "Office at noon.", "Office at noon.", SwitchWindow: true),
         // The fake server answers with the transcript; the real one sends the audio to its translation model.
         new("Translate shortcut", "", "office-at-noon.wav", "Office at noon.", "Office at noon.", Translate: true),
     };
@@ -90,11 +91,12 @@ internal static class Program
             }
             await WalkPages(appWindow, outDir, server, clips);
             using var notepad = NotepadTarget.Launch();
+            using var origin = NotepadTarget.Launch(notepad);
             foreach (var testCase in Cases)
             {
                 try
                 {
-                    results.Add(RunCase(testCase, notepad, server, clips, outDir));
+                    results.Add(RunCase(testCase, notepad, origin, server, clips, outDir));
                 }
                 catch (Exception ex)
                 {
@@ -125,12 +127,14 @@ internal static class Program
         return exitCode;
     }
 
-    private static Result RunCase(Case testCase, NotepadTarget notepad, FakeServer server, string clips, string outDir)
+    private static Result RunCase(Case testCase, NotepadTarget notepad, NotepadTarget origin, FakeServer server, string clips, string outDir)
     {
         Console.WriteLine($"\n== {testCase.Name}: \"{testCase.Before}\" + voice \"{testCase.Clip}\"");
         var slug = string.Concat(testCase.Name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-'));
         server.NextTranscript = testCase.Transcript;
         notepad.Reset(testCase.Before);
+        const string sentinel = "Keep this draft";
+        if (testCase.SwitchWindow) origin.Reset(sentinel);
         var takesBefore = server.Takes.Count;
         Thread.Sleep(400);
 
@@ -142,6 +146,7 @@ internal static class Program
             Thread.Sleep(600);                                // the app starts recording once the hold is seen
             if (testCase.Name == "Empty field") Screenshot(Path.Combine(outDir, "coworker-recording.png"));
             clipLength = Speaker.Play(Path.Combine(clips, testCase.Clip));
+            if (testCase.SwitchWindow) notepad.Focus();
             Thread.Sleep(700);                                // the last word reaches the app before the release
         }
         finally
@@ -195,7 +200,9 @@ internal static class Program
 
         // The text in Notepad and a real, long enough, non-silent recording decide the result; notes about the
         // start message are reported but don't fail the case.
-        var passed = got == testCase.Expected && take != null
+        var originOk = !testCase.SwitchWindow || origin.Text == sentinel;
+        if (!originOk) notes.Add("original editor changed");
+        var passed = originOk && got == testCase.Expected && take != null
             && !notes.Any(n => n.StartsWith("recording", StringComparison.Ordinal) || n.StartsWith("the app sent", StringComparison.Ordinal)
                 || n.StartsWith("translate", StringComparison.Ordinal));
         if (got != testCase.Expected) notes.Insert(0, "pasted text differs");

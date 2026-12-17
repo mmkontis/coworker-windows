@@ -25,7 +25,7 @@ internal sealed class NotepadTarget : IDisposable
         _editor = editor;
     }
 
-    public static NotepadTarget Launch()
+    public static NotepadTarget Launch(NotepadTarget? except = null)
     {
         var automation = new UIA3Automation();
         var process = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
@@ -35,7 +35,9 @@ internal sealed class NotepadTarget : IDisposable
         {
             // Classic Notepad and the Windows 11 app both use the window class "Notepad"; the app may run in
             // another process than the one started, so look on the desktop rather than by process.
-            window = automation.GetDesktop().FindFirstChild(cf => cf.ByClassName("Notepad"))?.AsWindow();
+            window = automation.GetDesktop().FindAllChildren(cf => cf.ByClassName("Notepad"))
+                .FirstOrDefault(w => except == null || w.Properties.NativeWindowHandle.Value !=
+                    except._window.Properties.NativeWindowHandle.Value)?.AsWindow();
             if (window == null) Thread.Sleep(250);
         }
         if (window == null) throw new InvalidOperationException("Notepad's window did not appear");

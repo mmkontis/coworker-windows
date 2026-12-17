@@ -62,13 +62,28 @@ public sealed class DictationController
 
     /// A take is being opened or recorded: no keys may be sent to other apps now.
     public bool IsCaptureActive => _take != null;
-    public bool Draft => _take?.Destination?.Draft == true;
+    public bool Draft => _take?.Draft == true;
+    public bool IsStopping => _take?.Stopping == true;
+    private int _cancelEpoch;
+
+    // A missing release field must never fall back to the editor from key-down.
+    public void CaptureRelease(bool pending)
+    {
+        if (_take is not { Stopping: false } take) return;
+        take.ReleaseCaptured = pending;
+        take.Destination = pending ? _paster.CaptureDestination() : null;
+    }
 
     public void KeepDraft()
     {
-        if (_take is not { Stopping: false, Mode: DictationMode.Dictation, Destination: { Draft: false } destination }) return;
-        destination.Draft = true;
-        StateChanged?.Invoke(State);
+        if (_take is { Mode: DictationMode.Dictation } take)
+        {
+            take.Draft = true;
+            if (take.Destination != null) take.Destination.Draft = true;
+            StateChanged?.Invoke(State);
+        }
+        else if (_take == null && _jobs.LastOrDefault() is { Mode: DictationMode.Dictation, Destination: { } pending })
+            pending.Draft = true;
     }
 
     /// The Translate shortcut's languages while such a take records, for the bar's "→ EN" (Mac: activeTranslation).
@@ -137,7 +152,6 @@ public sealed class DictationController
 
         // The field the words will go into is read in the background (UI Automation may wait on the other app);
         // the take carries it to the server, which formats the words for it. A chat answer is not fitted.
-        var destination = _paster.CaptureDestination();
         var context = BuildContext(settings, mode) with
         {
             Proofread = mode == DictationMode.Dictation ? Paste.DictationPolicy.Proofread(settings.ProofreadMode) : null,
@@ -145,7 +159,7 @@ public sealed class DictationController
             Translation = mode == DictationMode.Dictation ? translation : null,
         };
         var engine = TranscriptionEngines.For(context);
-        var take = _take = new Take(context, engine.OpenStream(context), mode) { Destination = destination };
+        var take = _take = new Take(context, engine.OpenStream(context), mode);
         _stream = take.Stream;
         _level = 0;
         if (take.Stream != null) take.Stream.Failed += message => OnStreamFailed(take, message);
@@ -195,6 +209,8 @@ public sealed class DictationController
     {
         var take = _take;
         if (take == null || take.Stopping) return;
+        if (!take.ReleaseCaptured) CaptureRelease(true);
+        if (take.Draft && take.Destination != null) take.Destination.Draft = true;
         take.Stopping = true;
 
         _audio.LevelChanged -= OnLevel;
@@ -399,11 +415,13 @@ public sealed class DictationController
 
     private async Task PasteAsync(string text, IPasteDestination? destination, Job? job, TranscriptionJob? queuedJob = null)
     {
+        var epoch = _cancelEpoch;
         var source = job?.Transcription ?? queuedJob!;
         var started = Environment.TickCount64;
         var result = await _paster.PasteAsync(text, destination);
         DebugLog.Write($"Paste {result.Method}, {Environment.TickCount64 - started} ms, submitted={result.AutoSubmitted}");
 
+        if (epoch != _cancelEpoch) return;
         if (result.Outcome == PasteOutcome.Deferred)
         {
             // The shortcut was pressed again while this text was on its way in: it waits for that take,
@@ -451,8 +469,10 @@ public sealed class DictationController
 
     private async Task PasteQueuedAsync(List<(string Text, IPasteDestination? Destination, TranscriptionJob Job)> queued)
     {
+        var epoch = _cancelEpoch;
         foreach (var (text, destination, job) in queued)
         {
+            if (epoch != _cancelEpoch) return;
             if (IsCaptureActive)
             {
                 // A new take started meanwhile: what is left waits again, in order.
@@ -468,6 +488,8 @@ public sealed class DictationController
     /// Escape: drop the take being recorded and any transcription in flight. Nothing is pasted, nothing plays.
     public void Cancel()
     {
+        _cancelEpoch++;
+        _queuedPastes.Clear();
         var wasBusy = IsCancelable;
 
         if (_take is { } take)
@@ -561,7 +583,9 @@ public sealed class DictationController
         }
 
         public TranscriptionContext Context { get; }
-        public IPasteDestination? Destination { get; init; }
+        public IPasteDestination? Destination { get; set; }
+        public bool ReleaseCaptured { get; set; }
+        public bool Draft { get; set; }
         public DictationMode Mode { get; }
         public ITranscriptionStream? Stream { get; }
         public bool MicrophoneOpen { get; set; }
