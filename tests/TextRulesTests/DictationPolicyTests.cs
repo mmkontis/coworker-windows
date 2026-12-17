@@ -5,6 +5,14 @@ namespace Coworker.TextRulesTests;
 
 public class DictationPolicyTests
 {
+    [Fact]
+    public void EquivalentLineEndingsNeedACaretReceipt()
+    {
+        var proof = PasteReceipt.Predict("a\r\nb", 0, 4, "a\nb")!;
+        Assert.False(proof.Proves("a\r\nb", null));
+        Assert.True(proof.Proves("a\nb", 3));
+    }
+
     [Theory]
     [InlineData(true, true, false, "Send me", true)]
     [InlineData(false, true, false, "Send me", false)]

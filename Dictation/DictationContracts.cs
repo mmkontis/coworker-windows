@@ -67,7 +67,7 @@ public interface IPasteDestination { bool Draft { get; set; } }
 /// Puts finished text into the field the user was dictating into (Mac: DictationPasteController).
 public interface IDictationPaster
 {
-    /// The field the words would go to right now. Captured once at the beginning of each recording.
+    /// The field the words would go to right now. Bound when the shortcut is released.
     IPasteDestination? CaptureDestination();
 
     /// Pastes one at a time, in call order. Never sends keys while a take is being recorded.

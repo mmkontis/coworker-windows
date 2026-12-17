@@ -2,7 +2,7 @@
 name: Coworker MSIX launch check
 on:
   push:
-    branches: [try-msix-103-1214]
+    branches: [try-focus-104-1217]
 permissions:
   actions: read
   contents: read
@@ -30,7 +30,7 @@ jobs:
           dotnet publish Coworker.csproj -c Release -p:Platform=x64 "-p:PublishDir=$layout" -v minimal
           if ($LASTEXITCODE) { throw 'Publish failed.' }
           & .\installer\msix\Build-Package.ps1 -TestIdentity -PublishDir $layout -OutputDir $out
-          Copy-Item (Join-Path $out 'Coworker-PackagingTest-1.0.3.0-x64.msix') $app
+          Copy-Item (Join-Path $out 'Coworker-PackagingTest-1.0.4.0-x64.msix') $app
           $diagnostics = Join-Path $env:RUNNER_TEMP 'index-check'
           New-Item -ItemType Directory -Path $diagnostics | Out-Null
           Copy-Item $app "$diagnostics\package.msix"
@@ -79,7 +79,7 @@ jobs:
             Import-Certificate -FilePath $pub -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
             Add-AppxPackage -Path $app
             $installed = Get-AppxPackage -Name Coworker.PackagingTest
-            if ($installed.Version -ne '1.0.3.0') { throw 'Wrong installed version' }
+            if ($installed.Version -ne '1.0.4.0') { throw 'Wrong installed version' }
             Start-Process explorer.exe "shell:AppsFolder\$($installed.PackageFamilyName)!Coworker"
             Start-Sleep 12
             $launched = Get-Process -Name Coworker -ErrorAction Stop | Where-Object { $_.Path -eq "$($installed.InstallLocation)\Coworker.exe" }

@@ -59,8 +59,10 @@ public sealed class DictationService
         var hotkeys = Hotkeys = new GlobalHotkeyService();
         // One take at a time: the shortcut that started it is the one whose release ends it.
         DictationMode? holding = null;
+        DictationMode? waitingForMic = null;
         void Begin(DictationMode mode)
         {
+            if (controller.IsStopping) { waitingForMic = mode; return; }
             if (controller.IsCaptureActive) return;
             holding = mode;
             bar.PlaceOnCursorDisplay();
@@ -68,14 +70,20 @@ public sealed class DictationService
         }
         void End(DictationMode mode)
         {
+            if (waitingForMic == mode) waitingForMic = null;
             if (holding != mode) return;
             holding = null;
             _ = controller.StopAsync();
         }
 
+        hotkeys.ReleasePending += pending =>
+        {
+            if (holding == DictationMode.Dictation) controller.CaptureRelease(pending);
+        };
         hotkeys.KeepDraftPressed += () =>
         {
-            if (holding == DictationMode.Dictation && AppSettings.Instance.AutoSubmitEnabled) controller.KeepDraft();
+            if (AppSettings.Instance.AutoSubmitEnabled && !holdingTranslate &&
+                (holding == DictationMode.Dictation || holding == null)) controller.KeepDraft();
         };
         hotkeys.DictationKeyDown += () => Begin(DictationMode.Dictation);
         hotkeys.DictationKeyUp += () => End(DictationMode.Dictation);
@@ -107,6 +115,7 @@ public sealed class DictationService
         {
             holding = null;
             holdingTranslate = false;
+            waitingForMic = null;
             controller.Cancel();
         };
 
@@ -121,6 +130,12 @@ public sealed class DictationService
 
         controller.StateChanged += state =>
         {
+            if (!controller.IsCaptureActive && waitingForMic is { } next)
+            {
+                waitingForMic = null;
+                Begin(next);
+                return;
+            }
             hotkeys.CancelArmed = controller.IsCancelable;
             if (state == DictationState.Starting) VoiceCommandService.Shared.RefreshIfNeeded();
             if (state == DictationState.Idle)

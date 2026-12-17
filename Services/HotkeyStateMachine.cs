@@ -83,6 +83,10 @@ public sealed class HotkeyStateMachine
         _cancelArmed = cancelArmed;
     }
 
+    // Pin focus on physical release, before the modifier resolution delay.
+    // A resumed chord invalidates that candidate.
+    public event Action<bool>? ReleasePending;
+
     public bool IsActive => _active != Active.None;
 
     /// A take started with the Windows key held. Releasing that key would open the Start menu, so the
@@ -144,7 +148,7 @@ public sealed class HotkeyStateMachine
             else if (isDown)
             {
                 CancelDebounce();   // a real key: this is a chord, not a hold
-                if (_active == Active.ModifierOnly && !isRepeat && Environment.TickCount64 - _activatedAt < ChordWindowMs)
+                if (_active == Active.ModifierOnly && !_resolving && !isRepeat && Environment.TickCount64 - _activatedAt < ChordWindowMs)
                 {
                     Deactivate();
                     _raise(HotkeyAction.Cancel);
@@ -172,7 +176,11 @@ public sealed class HotkeyStateMachine
             case HotkeyTimer.Resolution:
                 _platform.StopTimer(HotkeyTimer.Resolution);
                 _resolving = false;
-                if (_active == Active.ModifierOnly && !StillHeld(RealModifiers())) End();
+                if (_active == Active.ModifierOnly)
+                {
+                    if (!StillHeld(RealModifiers())) End();
+                    else ReleasePending?.Invoke(false);
+                }
                 break;
 
             case HotkeyTimer.Poll:
@@ -186,10 +194,15 @@ public sealed class HotkeyStateMachine
         var held = HeldModifiers();
         if (_active == Active.ModifierOnly)
         {
-            if (StillHeld(held)) CancelResolution();
+            if (StillHeld(held))
+            {
+                if (_resolving) ReleasePending?.Invoke(false);
+                CancelResolution();
+            }
             else if (!_resolving)
             {
                 _resolving = true;
+                ReleasePending?.Invoke(true);
                 _platform.StartTimer(HotkeyTimer.Resolution, ResolutionMs);
             }
             return;
