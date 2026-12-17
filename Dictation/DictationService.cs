@@ -60,6 +60,7 @@ public sealed class DictationService
         // One take at a time: the shortcut that started it is the one whose release ends it.
         DictationMode? holding = null;
         DictationMode? waitingForMic = null;
+        var holdingTranslate = false;
         void Begin(DictationMode mode)
         {
             if (controller.IsStopping) { waitingForMic = mode; return; }
@@ -95,7 +96,6 @@ public sealed class DictationService
         hotkeys.ChatKeyUp += () => End(DictationMode.Chat);
         // Translate (Mac: the translate hotkey target): a dictation take the server translates. Its own
         // release ends it, so it holds the take apart from the dictation shortcut.
-        var holdingTranslate = false;
         hotkeys.TranslateKeyDown += () =>
         {
             var settings = AppSettings.Instance;
