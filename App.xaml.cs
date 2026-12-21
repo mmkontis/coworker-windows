@@ -55,6 +55,8 @@ public partial class App : Application
             return;
         }
 
+        DebugLog.Verbose = Models.AppSettings.Instance.VerboseLogging;
+
         // The MSIX manifest owns protocol handlers and the user's startup task.
         if (!PackageIdentity.IsPackaged)
         {
@@ -82,6 +84,7 @@ public partial class App : Application
         SessionService.Shared.Stop();
         RealtimeService.Shared.Disconnect();
         DictationService.Shared.Shutdown();
+        ClipboardService.Shared.Shutdown();
         TrayService.Shared.Dispose();
         SettingsStore.Flush();
     }

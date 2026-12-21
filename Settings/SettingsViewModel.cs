@@ -90,7 +90,8 @@ public sealed class SettingsViewModel : ObservableObject
     public bool ClipboardHistoryEnabled
     {
         get => _settings.ClipboardHistoryEnabled;
-        set => Update(_settings.ClipboardHistoryEnabled, value, () => _settings.ClipboardHistoryEnabled = value);
+        // The clipboard shortcut is only taken while the history is on. ClipboardService follows the switch itself.
+        set => Update(_settings.ClipboardHistoryEnabled, value, () => _settings.ClipboardHistoryEnabled = value, ApplyShortcuts);
     }
 
     public bool AutoPaste
@@ -159,6 +160,6 @@ public sealed class SettingsViewModel : ObservableObject
     public bool VerboseLogging
     {
         get => _settings.VerboseLogging;
-        set => Update(_settings.VerboseLogging, value, () => _settings.VerboseLogging = value);
+        set => Update(_settings.VerboseLogging, value, () => _settings.VerboseLogging = value, () => DebugLog.Verbose = value);
     }
 }

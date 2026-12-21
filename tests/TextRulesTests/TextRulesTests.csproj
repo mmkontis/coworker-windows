@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Tests for the paste-time text rules (Paste\DictationTextRules.cs), the take's field descriptor
-       (Transcription\TakeField.cs), the API addresses (Services\CoworkerApiV1.g.cs, Helpers\Constants.cs) and the
-       Chat page's streamed request and answer (Services\ChatStreamProtocol.cs).
+       (Transcription\TakeField.cs), the API addresses (Services\CoworkerApiV1.g.cs, Helpers\Constants.cs), the
+       Chat page's streamed request and answer (Services\ChatStreamProtocol.cs) and what the clipboard history keeps
+       on disk (Services\ClipboardHistoryStore.cs).
        None has a WinUI dependency, so the source files are compiled straight into this test assembly and the
        tests run on any OS.
          dotnet test tests\TextRulesTests -->
@@ -32,6 +33,7 @@
     <Compile Include="..\..\Services\CoworkerApiV1.g.cs" Link="Core\CoworkerApiV1.g.cs" />
     <Compile Include="..\..\Helpers\Constants.cs" Link="Core\Constants.cs" />
     <Compile Include="..\..\Services\ChatStreamProtocol.cs" Link="Core\ChatStreamProtocol.cs" />
+    <Compile Include="..\..\Services\ClipboardHistoryStore.cs" Link="Core\ClipboardHistoryStore.cs" />
   </ItemGroup>
 
 </Project>

@@ -58,7 +58,7 @@ public sealed partial class DashboardPage : Page
         if (!HotkeyShortcut.TryParse(dictate, out var a) || !HotkeyShortcut.TryParse(chat, out var b) ||
             !a.IsValid || !b.IsValid || a == b ||
             (_settings.TranslateShortcutEnabled && HotkeyShortcut.TryParse(_settings.TranslateShortcut, out var t) && (t == a || t == b)) ||
-            (HotkeyShortcut.TryParse(_settings.ClipboardShortcut, out var c) && (c == a || c == b)))
+            (_settings.ClipboardHistoryEnabled && HotkeyShortcut.TryParse(_settings.ClipboardShortcut, out var c) && (c == a || c == b)))
         {
             KeyError.Visibility = Visibility.Visible;
             ShowKeys();

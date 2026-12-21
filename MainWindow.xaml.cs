@@ -53,7 +53,7 @@ public sealed partial class MainWindow : Window
         AppSettings.Changed += () => UiThread.Post(UpdateShellState);
         UpdateShellState();
 
-        ClipboardService.Shared.StartMonitoring();
+        ClipboardService.Shared.Start();
         SetupGlobalHotkeys();
         TranscribeState.Start();
         MeetingRecording.Shared.Changed += UpdateRecordingBar;

@@ -195,7 +195,7 @@
                 <settings:SettingsSection Tag="paste" Title="Clipboard History">
                     <StackPanel Spacing="16">
                         <settings:SettingsRow Title="Enable Clipboard History"
-                                              Subtitle="Store clipboard history locally on this PC only">
+                                              Subtitle="Store clipboard history locally on this PC only. Turning it off deletes it.">
                             <ToggleSwitch Style="{StaticResource SettingsToggleStyle}" IsOn="{x:Bind ViewModel.ClipboardHistoryEnabled, Mode=TwoWay}"
                                                      AutomationProperties.Name="Enable Clipboard History" />
                         </settings:SettingsRow>

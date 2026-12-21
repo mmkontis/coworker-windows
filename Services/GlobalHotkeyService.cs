@@ -263,12 +263,14 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
             : HotkeyShortcut.None;
         _translateMachine.Configure(translate);
 
-        if (HotkeyShortcut.TryParse(settings.ClipboardShortcut, out var clipboard) && clipboard.Vk != 0 && clipboard.Modifiers != ShortcutModifiers.None &&
+        // Off with the clipboard history (Mac: registered only while it is on), so other apps keep Ctrl+Shift+V.
+        if (settings.ClipboardHistoryEnabled &&
+            HotkeyShortcut.TryParse(settings.ClipboardShortcut, out var clipboard) && clipboard.Vk != 0 && clipboard.Modifiers != ShortcutModifiers.None &&
             !InputNative.RegisterHotKey(_window, ClipboardHotkeyId, (uint)clipboard.Modifiers | MOD_NOREPEAT, clipboard.Vk))
         {
             DebugLog.Write($"Clipboard shortcut {clipboard} is in use by another app (error {Marshal.GetLastWin32Error()})");
         }
-        DebugLog.Write($"Hotkeys applied: dictation={dictation} chat={(chat == HotkeyShortcut.None ? "off" : chat)} translate={(translate == HotkeyShortcut.None ? "off" : translate)} clipboard={settings.ClipboardShortcut}");
+        DebugLog.Write($"Hotkeys applied: dictation={dictation} chat={(chat == HotkeyShortcut.None ? "off" : chat)} translate={(translate == HotkeyShortcut.None ? "off" : translate)} clipboard={(settings.ClipboardHistoryEnabled ? settings.ClipboardShortcut : "off")}");
     }
 
     private void ApplyObserver()

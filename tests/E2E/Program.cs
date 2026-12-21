@@ -117,7 +117,7 @@ internal static class Program
             {
                 try { coworker.Kill(entireProcessTree: true); } catch (Exception) { }
             }
-            CopyIfExists(Path.Combine(dataDir, "debug.log"), Path.Combine(outDir, "coworker-debug.log"));
+            CopyIfExists(Path.Combine(dataDir, "logs", "debug.log"), Path.Combine(outDir, "coworker-debug.log"));
             File.WriteAllLines(Path.Combine(outDir, "server.log"), server.Log);
             File.WriteAllText(Path.Combine(outDir, "results.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
             WriteSummary(results);
