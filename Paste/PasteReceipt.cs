@@ -83,6 +83,6 @@ internal sealed class PasteReceipt
             return new PasteReceipt(before, text, null);
 
         var after = before[..start] + text + before[(start + selectionLength)..];
-        return new PasteReceipt(before, text, after, before == after ? start + text.Length : null);
+        return new PasteReceipt(before, text, after, Normalized(before) == Normalized(after) ? start + text.Length : null);
     }
 }

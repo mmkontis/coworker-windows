@@ -34,6 +34,12 @@ public static class CoworkerApiV1
     // Sign-in, devices and app
 
     /// <summary>
+    /// POST, signed in. Read or dismiss a verification alert across devices.
+    /// Called today by: mac, android, ios.
+    /// </summary>
+    public const string VerificationDismissals = "/coworker/v1/verification-dismissals";
+
+    /// <summary>
     /// POST, no sign-in. Sign in with a Google ID token (native Google sign-in).
     /// Called today by: android, ios.
     /// </summary>
@@ -894,6 +900,7 @@ public static class CoworkerApiV1
     /// <summary>Every route, by id.</summary>
     public static readonly System.Collections.Generic.IReadOnlyDictionary<string, Route> Routes = new System.Collections.Generic.Dictionary<string, Route>
     {
+        ["verification.dismissals"] = new("verification.dismissals", "POST", "/coworker/v1/verification-dismissals", AuthKind.User, RouteStatus.Live),
         ["auth.google"] = new("auth.google", "POST", "/coworker/v1/auth/google", AuthKind.None, RouteStatus.Live),
         ["auth.apple"] = new("auth.apple", "POST", "/coworker/v1/auth/apple", AuthKind.None, RouteStatus.Live),
         ["auth.email.start"] = new("auth.email.start", "POST", "/coworker/v1/auth/email/start", AuthKind.None, RouteStatus.Live),

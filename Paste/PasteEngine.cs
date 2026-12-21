@@ -11,7 +11,7 @@ namespace Coworker.Paste;
 /// (Mac: DictationPasteController). Windows has no way to set only the selection of another app's field
 /// (a value pattern replaces everything), so the text goes in through the clipboard and Ctrl+V, with the
 /// same safety net around it as the Mac's:
-///   - the destination is the last editable field outside this app, captured when recording starts;
+///   - the destination is the last editable field outside this app, captured when the shortcut is released;
 ///   - never a password field, never an app running as administrator (Windows blocks the keys);
 ///   - the original field is checked again, and the paste is verified by reading the field back;
 ///   - a paste that provably changed nothing is tried once more, then reported;
@@ -50,7 +50,8 @@ public sealed class PasteEngine : IDictationPaster
     private sealed record Snapshot(FocusTarget Target, string? Site, bool Empty, IntPtr Origin, bool FromCoworker);
     private sealed record TakeDestination(Task<Snapshot?> Capture) : IPasteDestination
     {
-        public bool Draft { get; set; }
+        private volatile bool _draft;
+        public bool Draft { get => _draft; set => _draft = value; }
     }
 
     private string? Host(FocusTarget target) => BrowserSite.IsBrowser(target.App.ProcessName)
@@ -91,7 +92,7 @@ public sealed class PasteEngine : IDictationPaster
         try
         {
             var snapshot = destination is TakeDestination take ? await take.Capture : null;
-            var result = await _tracker.Worker.Run(() => PasteOnWorker(text, snapshot, fit, destination?.Draft != false));
+            var result = await _tracker.Worker.Run(() => PasteOnWorker(text, snapshot, fit, destination));
             // Give an app that has not confirmed the paste time to read the clipboard before the next one overwrites it.
             if (result.Method.EndsWith("_unverified", StringComparison.Ordinal) || result.Outcome == PasteOutcome.Unconfirmed)
                 await Task.Delay(PasteSpacing);
@@ -132,7 +133,7 @@ public sealed class PasteEngine : IDictationPaster
 
     private static PasteResult ClipboardFailure() => new(PasteOutcome.ClipboardUnavailable, null, "clipboard_unavailable");
 
-    private PasteResult PasteOnWorker(string text, Snapshot? snapshot, FitOptions fit, bool draft)
+    private PasteResult PasteOnWorker(string text, Snapshot? snapshot, FitOptions fit, IPasteDestination? destination)
     {
         if (!_allowsKeyboard()) return Deferred(null);
         if (!ClipboardWriter.SetText(text)) return ClipboardFailure();
@@ -155,11 +156,11 @@ public sealed class PasteEngine : IDictationPaster
         var selected = AutoEnterRules.ShouldAutoSubmit(app.DisplayName, site);
         var key = AutoEnterRules.IsSiteSelected(site) ? "site:" + site : "app:" + AutoEnterRules.AppKey(app.DisplayName);
         var limit = AppSettings.Instance.SendLimits.GetValueOrDefault(key) ?? new SendLimit();
-        var maySend = selected && !draft && snapshot.Empty && (!BrowserSite.IsBrowser(app.ProcessName) || site != null);
-        return PasteWithKeyboard(text, snapshot, maySend, limit, retried: false, fit);
+        var maySend = selected && destination?.Draft == false && snapshot.Empty && (!BrowserSite.IsBrowser(app.ProcessName) || site != null);
+        return PasteWithKeyboard(text, snapshot, maySend, limit, retried: false, fit, destination);
     }
 
-    private PasteResult PasteWithKeyboard(string text, Snapshot snapshot, bool autoSubmit, SendLimit limit, bool retried, FitOptions? fit)
+    private PasteResult PasteWithKeyboard(string text, Snapshot snapshot, bool autoSubmit, SendLimit limit, bool retried, FitOptions? fit, IPasteDestination? destination)
     {
         var target = snapshot.Target;
         var app = target.App.DisplayName;
@@ -193,7 +194,7 @@ public sealed class PasteEngine : IDictationPaster
                 if (autoSubmit && receipt?.WasEmpty == true && StillHere(snapshot) &&
                     DictationPolicy.MaySend(snapshot.Empty, receipt.WasEmpty, false, text, confirmed.Text, limit) &&
                     DictationPolicy.MaySend(snapshot.Empty, receipt.WasEmpty, false, text, UiaField.ReadText(target.Element), limit) &&
-                    AutoEnterRules.ShouldAutoSubmit(app, snapshot.Site) && !AnyModifierDown() && _allowsKeyboard() && SubmitIfStillFocused(target))
+                    AutoEnterRules.ShouldAutoSubmit(app, snapshot.Site) && !AnyModifierDown() && _allowsKeyboard() && destination?.Draft == false && SubmitIfStillFocused(target))
                 {
                     WaitForReturnEffect(target, confirmed.Text);
                     return new PasteResult(PasteOutcome.Inserted, app, method + "+return", AutoSubmitted: true);
@@ -208,7 +209,7 @@ public sealed class PasteEngine : IDictationPaster
             case ReceiptResult.Unchanged when !retried && text.Length <= MaxRetryLength:
                 // The field provably did not change, so a second paste cannot duplicate anything.
                 DebugLog.Write($"{app} left the field unchanged; pasting again");
-                return PasteWithKeyboard(text, snapshot, autoSubmit && receipt?.WasEmpty == true, limit, retried: true, fit: null);
+                return PasteWithKeyboard(text, snapshot, autoSubmit && receipt?.WasEmpty == true, limit, retried: true, fit: null, destination);
 
             default:
                 return new PasteResult(PasteOutcome.Unconfirmed, app, method + "_unconfirmed");

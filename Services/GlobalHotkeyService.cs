@@ -48,6 +48,7 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
         // Escape is the dictation machine's job (it cancels whichever take is running), so never armed here.
         _chatMachine = new HotkeyStateMachine(new TimerOffsetPlatform(this, ChatTimerOffset), OnChatAction, () => false);
         _translateMachine = new HotkeyStateMachine(new TimerOffsetPlatform(this, TranslateTimerOffset), OnTranslateAction, () => false);
+        _machine.ReleasePending += pending => UiThread.Post(() => ReleasePending?.Invoke(pending));
         _keyboardProc = KeyboardProc;
         _mouseProc = MouseProc;
         _windowProc = WindowProc;
@@ -63,6 +64,7 @@ public sealed class GlobalHotkeyService : IHotkeyPlatform, IDisposable
 
     /// The dictation shortcut was released (UI thread).
     public event Action? DictationKeyUp;
+    public event Action<bool>? ReleasePending;
     public event Action? KeepDraftPressed;
     private ShortcutModifiers _draftModifier;
 
