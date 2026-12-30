@@ -15,6 +15,12 @@ public sealed record CapturedAudio(byte[] Wav, TimeSpan Duration)
     public const int SampleRate = 16_000;
     private const int HeaderBytes = 44;
 
+    /// The name of the microphone this sound comes from when it isn't the one in use: that one heard the voice
+    /// clearly worse (Services/OtherMicrophones.cs). What was streamed meanwhile is the other sound.
+    public string? ClearerMicrophone { get; init; }
+
+    public ReadOnlySpan<byte> Pcm => Wav.AsSpan(HeaderBytes);
+
     public static CapturedAudio FromPcm(ReadOnlySpan<byte> pcm)
     {
         var wav = new byte[HeaderBytes + pcm.Length];

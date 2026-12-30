@@ -242,8 +242,16 @@ public sealed class DictationController
             return;
         }
 
+        // Another microphone heard the voice clearly better: the server has the other sound, so this one is sent.
+        var stream = take.Stream;
+        if (captured.ClearerMicrophone != null)
+        {
+            stream?.Cancel("clearer_microphone");
+            stream = null;
+        }
+
         var budget = AdaptiveTimeout.BudgetMs(captured.Duration.TotalMilliseconds, _latency.P95Ms);
-        var job = new Job(new TranscriptionJob(take.Context, captured, take.Stream, budget), take.Mode) { Destination = take.Destination };
+        var job = new Job(new TranscriptionJob(take.Context, captured, stream, budget), take.Mode) { Destination = take.Destination };
         _jobs.Add(job);
         Status = "Transcribing...";
         Refresh();

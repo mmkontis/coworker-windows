@@ -18,6 +18,7 @@ namespace Coworker.Services;
 /// A Bluetooth default microphone is avoided: opening it switches the headset to its call profile and
 /// wrecks playback quality, so the built-in microphone is opened directly instead (Windows lets an app
 /// capture from any endpoint without changing the system default).
+/// The other microphones listen along, and the clearest one is written down (OtherMicrophones).
 /// </summary>
 public sealed class AudioService : IAudioCapture
 {
@@ -40,6 +41,7 @@ public sealed class AudioService : IAudioCapture
     private static readonly PropertyKey EnumeratorName = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24);
     private static readonly PropertyKey FormFactor = new(new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), 0);
     private const uint MicrophoneFormFactor = 4;
+    private const uint HeadsetFormFactor = 5;
 
     private readonly object _gate = new();
     private readonly short[] _window = new short[WindowSamples];
@@ -57,6 +59,7 @@ public sealed class AudioService : IAudioCapture
     private string _captureName = "";
     private volatile bool _captureFailed; // the device stopped the stream with an error: don't keep it
     private DeviceWatcher? _watcher;
+    private readonly OtherMicrophones _others = new();
 
     private sealed record Prepared(WasapiCapture Capture, string DeviceId, string Name);
 
@@ -256,6 +259,7 @@ public sealed class AudioService : IAudioCapture
         _capture = capture;
         _captureDeviceId = deviceId;
         _captureName = name;
+        _others.Start(deviceId, KindOf);
         DebugLog.Write($"Recording from '{name}' ({format})");
     }
 
@@ -379,7 +383,7 @@ public sealed class AudioService : IAudioCapture
         {
             foreach (var (frame, _) in tail) Frame?.Invoke(frame);
         }
-        return audio;
+        return _others.Finish(audio) ?? audio;
     }
 
     // ===== Device selection =====
@@ -421,6 +425,17 @@ public sealed class AudioService : IAudioCapture
 
     private static bool IsBluetooth(MMDevice device) =>
         ReadString(device, EnumeratorName).StartsWith("BTH", StringComparison.OrdinalIgnoreCase);
+
+    // Software devices (virtual cables) hang under ROOT or SWD; line inputs and "Stereo Mix" are no microphones.
+    private static ClearestMic.Kind KindOf(MMDevice device)
+    {
+        if (IsBluetooth(device)) return ClearestMic.Kind.Bluetooth;
+        var bus = ReadString(device, EnumeratorName).ToUpperInvariant();
+        var form = ReadUInt(device, FormFactor);
+        if (bus is "" or "ROOT" or "SWD" || form is not (MicrophoneFormFactor or HeadsetFormFactor)) return ClearestMic.Kind.Virtual;
+        if (bus == "USB") return ClearestMic.Kind.Usb;
+        return form == HeadsetFormFactor ? ClearestMic.Kind.Wired : ClearestMic.Kind.BuiltIn;
+    }
 
     private static string ReadString(MMDevice device, PropertyKey key)
     {
